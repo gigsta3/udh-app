@@ -1759,3 +1759,12 @@ html.theme-dark .datasheet-pill-link {
   max-height: calc(100vh - var(--app-header-h, 66px) - var(--dossier-sticky-h, 150px) - var(--table-toolbar-h, 56px) - 20px);
   min-height: 220px;
 }
+
+
+/* ---- Text boxes: only the height can be dragged, never the width ---- */
+textarea, .ov-form-textarea {
+  resize: vertical;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.ov-form-textarea { width: 100%; }
