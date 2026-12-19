@@ -1,0 +1,2154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <script>
+    /* Immediate Anti-FOUC Theme Preloader */
+    (function() {
+      try {
+        var saved = localStorage.getItem('udh_theme');
+        var isDark = (saved === 'theme-dark');
+        var theme = isDark ? 'theme-dark' : 'theme-light';
+        document.documentElement.className = theme;
+        document.documentElement.style.backgroundColor = isDark ? '#0f172a' : '#f4f6f8';
+        document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+      } catch (e) {}
+    })();
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project Overview & As-Built Documents — Ultimate Database Hunter</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,300;0,400;0,500;0,700;1,400&family=Roboto+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="static/udh_backend.js"></script>
+  <link rel="stylesheet" href="static/style.css?v=15">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📑</text></svg>">
+  <style>
+    /* Dedicated Styling for Project Overview (Optimized for Win+Left Snapping) */
+    .overview-page {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--bg-page);
+    }
+
+    /* Sticky Standalone Header */
+    .overview-header {
+      background-color: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .header-inner {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .header-left-cluster {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.2s ease;
+    }
+
+    .back-btn:hover {
+      background-color: var(--primary-light);
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .saj-project-selector {
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      outline: none;
+    }
+
+    .header-center-info {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex: 1;
+      min-width: 250px;
+    }
+
+    .header-saj-badge {
+      background: var(--primary);
+      color: #ffffff;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-weight: 600;
+      font-family: var(--font-mono);
+      font-size: 14px;
+      letter-spacing: 0.5px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+      white-space: nowrap;
+    }
+
+    body.theme-dark .header-saj-badge {
+      background: #90caf9;
+      color: #0f172a;
+    }
+
+    .header-project-titles {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .header-title-text {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-heading);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .header-sub-text {
+      font-size: 12px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .header-right-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .live-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background-color: var(--badge-bg);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: var(--success);
+      box-shadow: 0 0 6px var(--success);
+      animation: pulseLive 2s infinite;
+    }
+
+    @keyframes pulseLive {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(0.85); }
+    }
+
+    /* Main Container */
+    .overview-container {
+      max-width: 1400px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 16px 18px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* Overview Section Cards */
+    .ov-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+      transition: box-shadow 0.2s ease;
+    }
+
+    .ov-card:hover {
+      box-shadow: var(--shadow-md);
+    }
+
+    .ov-card-header {
+      padding: 12px 18px;
+      background-color: var(--badge-bg);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      user-select: none;
+    }
+
+    .ov-card-title-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .ov-card-icon {
+      font-size: 18px;
+    }
+
+    .ov-card-title {
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--text-heading);
+      letter-spacing: -0.01em;
+    }
+
+    .ov-card-tag {
+      font-size: 11px;
+      font-weight: 500;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background-color: var(--primary-light);
+      color: var(--primary);
+      border: 1px solid rgba(25, 118, 210, 0.2);
+    }
+
+    .ov-card-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .ov-collapse-btn {
+      background: none;
+      border: none;
+      font-size: 14px;
+      cursor: pointer;
+      color: var(--text-muted);
+      padding: 4px;
+      line-height: 1;
+    }
+
+    .ov-card-body {
+      padding: 16px 18px;
+    }
+
+    /* CARD 1: Equipment & Units Grid */
+    .units-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 14px;
+    }
+
+    .unit-box {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background-color: var(--bg-page);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: all 0.2s ease;
+      position: relative;
+    }
+
+    .unit-box:hover {
+      border-color: var(--primary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .unit-box-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .unit-pill-badge {
+      background-color: #2563eb;
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 11.5px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      letter-spacing: 0.5px;
+    }
+
+    body.theme-light .unit-pill-badge {
+      background-color: #2563eb;
+      color: #ffffff;
+    }
+
+    .unit-parts-badge {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--primary);
+      background-color: var(--primary-light);
+      padding: 2px 7px;
+      border-radius: 4px;
+      border: 1px solid rgba(37,99,235,0.15);
+    }
+
+    .unit-spec-list {
+      display: grid;
+      grid-template-columns: 105px 1fr;
+      gap: 6px 10px;
+      font-size: 12px;
+    }
+
+    .spec-k {
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .spec-v {
+      color: var(--text-main);
+      font-weight: 600;
+      word-break: break-word;
+    }
+
+    .unit-box-footer {
+      margin-top: auto;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .unit-edit-btn {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--primary);
+      background: none;
+      border: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 6px;
+      border-radius: 4px;
+    }
+
+    .unit-edit-btn:hover {
+      background-color: var(--primary-light);
+    }
+
+    /* CARD 2: PDF Hub & Dropzone */
+    .pdf-hub-layout {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .pdf-dropzone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius-md);
+      padding: 20px;
+      text-align: center;
+      background-color: var(--bg-page);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .pdf-dropzone.drag-over {
+      border-color: var(--primary);
+      background-color: var(--primary-light);
+      transform: scale(0.99);
+    }
+
+    .dropzone-icon {
+      font-size: 28px;
+    }
+
+    .dropzone-text-primary {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .dropzone-text-secondary {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .pdf-upload-meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    .pdf-meta-select, .pdf-meta-input {
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background-color: var(--bg-card);
+      color: var(--text-main);
+      font-size: 12px;
+      font-weight: 600;
+      outline: none;
+    }
+
+    .pdf-docs-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 12px;
+    }
+
+    .pdf-doc-card {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background-color: var(--bg-page);
+      padding: 12px;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      transition: all 0.2s ease;
+    }
+
+    .pdf-doc-card:hover {
+      border-color: var(--primary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .pdf-file-icon {
+      font-size: 30px;
+      line-height: 1;
+      color: #ef4444;
+      flex-shrink: 0;
+    }
+
+    .pdf-doc-details {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .pdf-doc-name {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text-main);
+      word-break: break-all;
+      line-height: 1.3;
+    }
+
+    .pdf-doc-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .pdf-unit-pill {
+      background-color: #3b82f6;
+      color: #ffffff;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-weight: 700;
+      font-size: 10.5px;
+    }
+
+    .pdf-category-pill {
+      background-color: var(--badge-bg);
+      border: 1px solid var(--border);
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+
+    .pdf-doc-caption {
+      font-size: 11.5px;
+      color: var(--text-main);
+      font-style: italic;
+    }
+
+    .pdf-doc-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    /* CARD 3: Saturation & Commercial Readiness */
+    .readiness-kpi-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .kpi-card {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      background-color: var(--bg-page);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .kpi-icon {
+      font-size: 24px;
+      line-height: 1;
+    }
+
+    .kpi-val {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--text-main);
+      line-height: 1.1;
+    }
+
+    .kpi-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+
+    .kpi-success { border-left: 4px solid var(--success); }
+    .kpi-warning { border-left: 4px solid var(--warning); }
+    .kpi-danger  { border-left: 4px solid var(--danger); }
+    .kpi-primary { border-left: 4px solid var(--primary); }
+
+    /* Progress Saturation Bar */
+    .saturation-progress-wrapper {
+      margin-bottom: 18px;
+      background-color: var(--bg-page);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 16px;
+    }
+
+    .progress-labels {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 12px;
+      background-color: var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+      display: flex;
+    }
+
+    .progress-fill-ready {
+      background: linear-gradient(90deg, #10b981, #059669);
+      height: 100%;
+      transition: width 0.4s ease;
+    }
+
+    .progress-fill-sap-gap {
+      background: linear-gradient(90deg, #f59e0b, #d97706);
+      height: 100%;
+      transition: width 0.4s ease;
+    }
+
+    .progress-fill-price-gap {
+      background: linear-gradient(90deg, #ef4444, #dc2626);
+      height: 100%;
+      transition: width 0.4s ease;
+    }
+
+    .progress-legend {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend-color {
+      width: 9px;
+      height: 9px;
+      border-radius: 2px;
+    }
+
+    /* Parts Table in Card 3 */
+    .parts-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    .filter-pills-group {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .filter-pill {
+      padding: 5px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .filter-pill:hover {
+      border-color: var(--primary);
+    }
+
+    .filter-pill.active {
+      background-color: var(--primary);
+      color: #ffffff;
+      border-color: var(--primary);
+    }
+
+    .parts-filter-search {
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-size: 12.5px;
+      min-width: 220px;
+      outline: none;
+    }
+
+    .parts-filter-search:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px var(--primary-light);
+    }
+
+    .quick-parts-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    .quick-parts-table th {
+      background-color: var(--badge-bg);
+      padding: 8px 10px;
+      text-align: left;
+      font-weight: 800;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .quick-parts-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    .quick-parts-table tr:hover td {
+      background-color: var(--primary-light);
+    }
+
+    .badge-sap-ok {
+      background-color: var(--success-bg);
+      color: var(--success);
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    .badge-sap-missing {
+      background-color: var(--warning-bg);
+      color: var(--warning);
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 11px;
+      cursor: pointer;
+      border: 1px dashed var(--warning);
+    }
+
+    .badge-price-ok {
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .badge-price-missing {
+      background-color: var(--danger-bg);
+      color: var(--danger);
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 11px;
+    }
+
+    /* Modals */
+    .ov-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background-color: rgba(0,0,0,0.65);
+      backdrop-filter: blur(2px);
+      z-index: 1000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .ov-modal-backdrop.show {
+      display: flex;
+    }
+
+    .ov-modal-dialog {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-lg);
+      width: 100%;
+      max-width: 600px;
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      animation: modalPop 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .ov-modal-dialog.modal-wide {
+      max-width: 900px;
+    }
+
+    @keyframes modalPop {
+      from { opacity: 0; transform: scale(0.95); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    .ov-modal-header {
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background-color: var(--badge-bg);
+    }
+
+    .ov-modal-title {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+
+    .ov-modal-close {
+      background: none;
+      border: none;
+      font-size: 18px;
+      cursor: pointer;
+      color: var(--text-muted);
+    }
+
+    .ov-modal-body {
+      padding: 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .ov-form-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .ov-form-row-2col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .ov-form-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .ov-form-input, .ov-form-select, .ov-form-textarea {
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-size: 13px;
+      outline: none;
+    }
+
+    .ov-form-input:focus, .ov-form-select:focus, .ov-form-textarea:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px var(--primary-light);
+    }
+
+    .ov-modal-footer {
+      padding: 12px 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      background-color: var(--badge-bg);
+    }
+
+    /* Embedded PDF Viewer Modal */
+    .pdf-viewer-frame {
+      width: 100%;
+      height: 70vh;
+      border: none;
+      background-color: #525659;
+      border-radius: var(--radius-sm);
+    }
+
+    /* Toast Notification */
+    .ov-toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #0f172a;
+      color: #ffffff;
+      padding: 12px 20px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-weight: 700;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+      z-index: 9999;
+      border-left: 4px solid var(--primary);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    .ov-toast.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  </style>
+</head>
+<body class="overview-page">
+  <script>
+    (function() {
+      try {
+        var saved = localStorage.getItem('udh_theme');
+        var theme = (saved === 'theme-dark') ? 'theme-dark' : 'theme-light';
+        document.body.className = theme + ' overview-page';
+      } catch (e) {}
+    })();
+  </script>
+
+  <!-- Top Sticky Standalone Header -->
+  <header class="overview-header">
+    <div class="header-inner">
+      <div class="header-left-cluster">
+        <a href="index.html" id="backToTableBtn" class="back-btn" title="Return to interactive quotation parts table">
+          ← Back to Quotation Table
+        </a>
+        <select id="sajQuickSwitcher" class="saj-project-selector" title="Switch SAJ Project">
+          <option value="">Loading Projects...</option>
+        </select>
+      </div>
+
+      <div class="header-center-info">
+        <div class="header-saj-badge" id="headerSajBadge">SAJ -</div>
+        <div class="header-project-titles">
+          <div class="header-title-text" id="headerProjectName">Loading Project Overview...</div>
+          <div class="header-sub-text" id="headerCustomerText">Client & Project Logistics</div>
+        </div>
+      </div>
+
+      <div class="header-right-actions">
+        <button id="addPartToSajBtn" class="btn btn-primary btn-sm" title="Add another component to this SAJ">
+          ➕ Add Part to this SAJ
+        </button>
+        <button id="exportExcelSajBtn" class="btn btn-secondary btn-sm" title="Export this project to Excel">
+          📥 Export Excel
+        </button>
+        <div class="live-status-pill" title="Connected to your local database folder">
+          <span class="live-dot"></span>
+          <span>Online</span>
+        </div>
+        <button id="themeToggleBtn" class="btn btn-icon btn-sm" title="Toggle Light / Dark Mode">🌙</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="overview-container">
+
+    <!-- CARD 1: Project Equipment & Unit Breakdown -->
+    <section class="ov-card" id="cardUnitsSection">
+      <div class="ov-card-header">
+        <div class="ov-card-title-group">
+          <span class="ov-card-icon">🏢</span>
+          <h2 class="ov-card-title">Project Equipment &amp; Unit Breakdown</h2>
+          <span class="ov-card-tag" id="unitsCountTag">0 Units Configured</span>
+        </div>
+        <div class="ov-card-actions">
+          <button id="openAddUnitModalBtn" class="btn btn-primary btn-sm">
+            ➕ Add / Edit Unit Specification
+          </button>
+        </div>
+      </div>
+      <div class="ov-card-body">
+        <div class="units-grid" id="unitsGridContainer">
+          <div style="grid-column: 1/-1; text-align: center; padding: 20px; color: var(--text-muted);">
+            Loading equipment &amp; unit specifications...
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CARD 2: As-Built Factory Documents & Schematics (PDF Hub) -->
+    <section class="ov-card" id="cardPdfHubSection">
+      <div class="ov-card-header">
+        <div class="ov-card-title-group">
+          <span class="ov-card-icon">📑</span>
+          <h2 class="ov-card-title">As-Built Factory Documents &amp; Schematics (PDF Hub)</h2>
+          <span class="ov-card-tag" id="pdfCountTag">0 PDFs Attached</span>
+        </div>
+        <div class="ov-card-actions">
+          <button id="triggerPdfUploadBtn" class="btn btn-primary btn-sm">
+            📤 Upload As-Built PDF
+          </button>
+        </div>
+      </div>
+      <div class="ov-card-body">
+        <div class="pdf-hub-layout">
+          <!-- Drag & Drop Zone -->
+          <div class="pdf-dropzone" id="pdfDropzone">
+            <span class="dropzone-icon">📥</span>
+            <div class="dropzone-text-primary">
+              Drag &amp; Drop As-Built Parts List PDF or Factory Schematics here
+            </div>
+            <div class="dropzone-text-secondary">
+              or click here to choose a <strong>.pdf</strong> file from your computer
+            </div>
+            <input type="file" id="pdfFileInput" accept=".pdf,application/pdf" style="display:none;">
+
+            <!-- Metadata Selection Row -->
+            <div class="pdf-upload-meta-row" onclick="event.stopPropagation();">
+              <label style="font-size:12px; font-weight:700; color:var(--text-muted);">Tag for Unit:</label>
+              <select id="pdfUnitTagSelect" class="pdf-meta-select">
+                <option value="All Units Combined">All Units Combined</option>
+                <option value="Unit 1">Unit 1</option>
+                <option value="Unit 2">Unit 2</option>
+                <option value="Unit 3">Unit 3</option>
+                <option value="Unit 4">Unit 4</option>
+                <option value="Unit 5">Unit 5</option>
+              </select>
+
+              <label style="font-size:12px; font-weight:700; color:var(--text-muted);">Document Type:</label>
+              <select id="pdfDocTypeSelect" class="pdf-meta-select">
+                <option value="As-Built Parts List">As-Built Parts List</option>
+                <option value="Electrical Schematic">Electrical Schematic</option>
+                <option value="Mechanical Layout Drawing">Mechanical Layout Drawing</option>
+                <option value="Door Operator Manual">Door Operator Manual</option>
+                <option value="SPARQS Replacement Bulletin">SPARQS Replacement Bulletin</option>
+                <option value="Factory Specification Sheet">Factory Specification Sheet</option>
+              </select>
+
+              <input type="text" id="pdfCaptionInput" class="pdf-meta-input" placeholder="Caption / Drawing Revision Note..." style="min-width: 220px;">
+            </div>
+          </div>
+
+          <!-- Uploaded PDFs Grid -->
+          <div class="pdf-docs-grid" id="pdfDocsGrid">
+            <!-- Populated dynamically via JS -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CARD 3: Parts Saturation & Commercial Readiness -->
+    <section class="ov-card" id="cardSaturationSection">
+      <div class="ov-card-header">
+        <div class="ov-card-title-group">
+          <span class="ov-card-icon">📊</span>
+          <h2 class="ov-card-title">Parts Saturation &amp; Commercial Readiness</h2>
+          <span class="ov-card-tag" id="readinessScoreTag">0% Ready</span>
+        </div>
+        <div class="ov-card-actions">
+          <button id="addPartToSajBtn2" class="btn btn-primary btn-sm">
+            ➕ Add Component
+          </button>
+        </div>
+      </div>
+      <div class="ov-card-body">
+        <!-- Readiness KPI Mini-Cards -->
+        <div class="readiness-kpi-bar">
+          <div class="kpi-card kpi-primary">
+            <span class="kpi-icon">⚙️</span>
+            <div>
+              <div class="kpi-val" id="kpiTotalParts">0</div>
+              <div class="kpi-label">Logged Components</div>
+            </div>
+          </div>
+          <div class="kpi-card kpi-success">
+            <span class="kpi-icon">✅</span>
+            <div>
+              <div class="kpi-val" id="kpiReadyToQuote">0</div>
+              <div class="kpi-label">Ready to Quote (Full ERP &amp; Price)</div>
+            </div>
+          </div>
+          <div class="kpi-card kpi-warning">
+            <span class="kpi-icon">⚠️</span>
+            <div>
+              <div class="kpi-val" id="kpiMissingSap">0</div>
+              <div class="kpi-label">Missing SAP# (Needs ERP Code)</div>
+            </div>
+          </div>
+          <div class="kpi-card kpi-danger">
+            <span class="kpi-icon">🛑</span>
+            <div>
+              <div class="kpi-val" id="kpiNeedsPrice">0</div>
+              <div class="kpi-label">Needs Pricing (Unquoted)</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Visual Saturation Progress Bar -->
+        <div class="saturation-progress-wrapper">
+          <div class="progress-labels">
+            <span>Quotation Commercial Saturation</span>
+            <span id="saturationPercentText">0% Complete</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill-ready" id="barFillReady" style="width: 0%;" title="Ready to Quote"></div>
+            <div class="progress-fill-sap-gap" id="barFillSapGap" style="width: 0%;" title="Missing SAP# Gap"></div>
+            <div class="progress-fill-price-gap" id="barFillPriceGap" style="width: 0%;" title="Missing Price Gap"></div>
+          </div>
+          <div class="progress-legend">
+            <div class="legend-item">
+              <span class="legend-color" style="background:#10b981;"></span>
+              <span>Fully Ready to Quote</span>
+            </div>
+            <div class="legend-item">
+              <span class="legend-color" style="background:#f59e0b;"></span>
+              <span>Needs SAP#</span>
+            </div>
+            <div class="legend-item">
+              <span class="legend-color" style="background:#ef4444;"></span>
+              <span>Needs Pricing</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Filter Toolbar -->
+        <div class="parts-toolbar">
+          <div class="filter-pills-group" id="partsFilterPills">
+            <button class="filter-pill active" data-filter="all" id="pillFilterAll">All Parts (0)</button>
+            <button class="filter-pill" data-filter="missing-sap" id="pillFilterMissingSap">⚠️ Missing SAP# (0)</button>
+            <button class="filter-pill" data-filter="unpriced" id="pillFilterUnpriced">🛑 Unpriced Only (0)</button>
+            <button class="filter-pill" data-filter="ready" id="pillFilterReady">✅ Ready to Quote (0)</button>
+          </div>
+          <input type="text" id="partsSearchFilterInput" class="parts-filter-search" placeholder="🔍 Search parts in this SAJ...">
+        </div>
+
+        <!-- Quick Parts Table -->
+        <div class="table-responsive" style="max-height: 480px; overflow-y: auto;">
+          <table class="quick-parts-table">
+            <thead>
+              <tr>
+                <th style="width: 70px;">Unit</th>
+                <th style="width: 120px;">Category</th>
+                <th>Material / Component Name</th>
+                <th>OEM Part #</th>
+                <th style="width: 110px;">SAP #</th>
+                <th style="width: 100px;">Price (SAR)</th>
+                <th style="width: 130px;">Substitute</th>
+                <th style="width: 90px; text-align: right;">Action</th>
+              </tr>
+            </thead>
+            <tbody id="quickPartsTableBody">
+              <tr>
+                <td colspan="8" style="text-align:center; padding: 20px; color: var(--text-muted);">
+                  Loading components for this SAJ...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL 1: Unit Specification Editor -->
+  <div class="ov-modal-backdrop" id="unitModalBackdrop">
+    <div class="ov-modal-dialog">
+      <div class="ov-modal-header">
+        <div class="ov-modal-title" id="unitModalTitle">⚙️ Unit Specification</div>
+        <button class="ov-modal-close" id="closeUnitModalBtn">✕</button>
+      </div>
+      <div class="ov-modal-body">
+        <div class="ov-form-row-2col">
+          <div class="ov-form-row">
+            <label class="ov-form-label">Unit / Car Identifier *</label>
+            <input type="text" id="unitInputLabel" class="ov-form-input" placeholder="e.g. Unit 1, Unit 2, Unit A">
+          </div>
+          <div class="ov-form-row">
+            <label class="ov-form-label">Elevator Type</label>
+            <select id="unitInputType" class="ov-form-select">
+              <option value="Passenger Elevator (Traction)">Passenger Elevator (Traction)</option>
+              <option value="Machine Room-Less (MRL) Traction">Machine Room-Less (MRL) Traction</option>
+              <option value="Freight / Cargo Elevator">Freight / Cargo Elevator</option>
+              <option value="Panoramic Observation Car">Panoramic Observation Car</option>
+              <option value="Hospital / Bed Elevator">Hospital / Bed Elevator</option>
+              <option value="Hydraulic Elevator">Hydraulic Elevator</option>
+              <option value="Commercial Escalator">Commercial Escalator</option>
+              <option value="Moving Walkway">Moving Walkway</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="ov-form-row-2col">
+          <div class="ov-form-row">
+            <label class="ov-form-label">Rated Capacity</label>
+            <input type="text" id="unitInputCapacity" class="ov-form-input" placeholder="e.g. 1000 kg (13 Persons)">
+          </div>
+          <div class="ov-form-row">
+            <label class="ov-form-label">Rated Speed</label>
+            <input type="text" id="unitInputSpeed" class="ov-form-input" placeholder="e.g. 1.75 m/s, 2.50 m/s">
+          </div>
+        </div>
+
+        <div class="ov-form-row-2col">
+          <div class="ov-form-row">
+            <label class="ov-form-label">Drive / Inverter Model</label>
+            <input type="text" id="unitInputDrive" class="ov-form-input" placeholder="e.g. Yaskawa L1000A / NICE3000+">
+          </div>
+          <div class="ov-form-row">
+            <label class="ov-form-label">Controller Model</label>
+            <input type="text" id="unitInputController" class="ov-form-input" placeholder="e.g. STEP F5021 / Mitsubishi NEXIEZ">
+          </div>
+        </div>
+
+        <div class="ov-form-row-2col">
+          <div class="ov-form-row">
+            <label class="ov-form-label">Floors / Stops</label>
+            <input type="text" id="unitInputFloors" class="ov-form-input" placeholder="e.g. 14 Stops / 14 Openings">
+          </div>
+          <div class="ov-form-row">
+            <label class="ov-form-label">Door Operator Type</label>
+            <input type="text" id="unitInputDoor" class="ov-form-input" placeholder="e.g. Center Opening (2-Panel CO)">
+          </div>
+        </div>
+
+        <div class="ov-form-row">
+          <label class="ov-form-label">Engineering / Hoistway Notes</label>
+          <textarea id="unitInputNotes" class="ov-form-textarea" rows="2" placeholder="Notes on traction ratio, shaft dimensions, governor type..."></textarea>
+        </div>
+      </div>
+      <div class="ov-modal-footer">
+        <button id="cancelUnitModalBtn" class="btn btn-secondary">Cancel</button>
+        <button id="saveUnitModalBtn" class="btn btn-primary">Save Unit Specification</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Interactive PDF Viewer -->
+  <div class="ov-modal-backdrop" id="pdfViewerModalBackdrop">
+    <div class="ov-modal-dialog modal-wide">
+      <div class="ov-modal-header">
+        <div class="ov-modal-title" id="pdfViewerTitle">📄 As-Built Document Viewer</div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <a id="pdfNewTabLink" href="#" target="_blank" class="btn btn-secondary btn-sm" style="font-size:12px;">
+            ↗ Open in New Tab
+          </a>
+          <button class="ov-modal-close" id="closePdfViewerBtn">✕</button>
+        </div>
+      </div>
+      <div class="ov-modal-body" style="padding: 10px;">
+        <iframe id="pdfViewerIframe" class="pdf-viewer-frame" src="about:blank"></iframe>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Component Detail Quick Inspector -->
+  <div class="ov-modal-backdrop" id="compDetailModalBackdrop">
+    <div class="ov-modal-dialog">
+      <div class="ov-modal-header">
+        <div class="ov-modal-title" id="compDetailTitle">🔍 Component Details</div>
+        <button class="ov-modal-close" id="closeCompDetailBtn">✕</button>
+      </div>
+      <div class="ov-modal-body" id="compDetailBody">
+        <!-- Rendered dynamically -->
+      </div>
+      <div class="ov-modal-footer">
+        <button id="closeCompDetailFooterBtn" class="btn btn-secondary">Close</button>
+        <button id="editPartInAddFormBtn" class="btn btn-primary">✏️ Edit in Add Part Form</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Global Toast -->
+  <div id="overviewToast" class="ov-toast">Notification</div>
+
+  <script>
+    /**
+     * Dedicated Project Overview & As-Built Documents Engine
+     * Zero external dependencies. Native ES6 + Fetch.
+     */
+    const state = {
+      currentSaj: null,
+      projects: [],
+      dossier: null,
+      activeFilter: 'all',
+      searchQuery: '',
+      selectedCompForDetail: null
+    };
+
+    // --- Init ---
+    document.addEventListener('DOMContentLoaded', () => {
+      initTheme();
+      setupHeartbeat();
+      setupBroadcastChannel();
+      setupEventListeners();
+
+      // Read query param ?saj=...
+      const urlParams = new URLSearchParams(window.location.search);
+      const sajParam = urlParams.get('saj');
+
+      loadProjects(sajParam);
+    });
+
+    // High-Resilience Watchdog Heartbeat delegated to Web Worker (heartbeat.js)
+    function setupHeartbeat() {
+      if (window.UDH_Heartbeat) {
+        window.UDH_Heartbeat.init();
+      }
+    }
+
+    // Cross-tab real-time sync
+    function setupBroadcastChannel() {
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          const channel = new BroadcastChannel('udh_channel');
+          channel.onmessage = (event) => {
+            if (!event.data) return;
+            if (event.data.type === 'theme_changed' && event.data.theme) {
+              applyTheme(event.data.theme);
+            } else if (event.data.type === 'part_added' || event.data.type === 'project_updated') {
+              const incomingSaj = (event.data.saj || '').toString().toUpperCase();
+              if (state.currentSaj && state.currentSaj.toUpperCase() === incomingSaj) {
+                showToast(`🔔 New data received for SAJ ${incomingSaj}. Refreshing view...`);
+                loadProjectDossier(state.currentSaj);
+              }
+            }
+          };
+        }
+      } catch (e) {
+        console.warn('BroadcastChannel sync unavailable:', e);
+      }
+
+      window.addEventListener('storage', (e) => {
+        if (e.key === 'udh_theme' && e.newValue) {
+          applyTheme(e.newValue);
+        }
+      });
+    }
+
+    function broadcastChange(type, dataOrSaj) {
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          const channel = new BroadcastChannel('udh_channel');
+          channel.postMessage({
+            type: type,
+            saj: type === 'theme_changed' ? undefined : dataOrSaj,
+            theme: type === 'theme_changed' ? dataOrSaj : undefined,
+            timestamp: Date.now()
+          });
+        }
+      } catch (e) { }
+    }
+
+    // --- Theme handling ---
+    function applyTheme(themeName) {
+      const isDark = (themeName === 'theme-dark');
+      document.body.className = `${themeName} overview-page`;
+      document.documentElement.classList.remove('theme-light', 'theme-dark');
+      document.documentElement.classList.add(themeName);
+      document.documentElement.style.backgroundColor = isDark ? '#0f172a' : '#f4f6f8';
+      document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+      updateThemeIcon();
+    }
+
+    function initTheme() {
+      const saved = localStorage.getItem('udh_theme') || 'theme-light';
+      applyTheme(saved);
+    }
+
+    function toggleTheme() {
+      const isDark = document.body.classList.contains('theme-dark');
+      const next = isDark ? 'theme-light' : 'theme-dark';
+      applyTheme(next);
+      localStorage.setItem('udh_theme', next);
+      broadcastChange('theme_changed', next);
+    }
+
+    function updateThemeIcon() {
+      const btn = document.getElementById('themeToggleBtn');
+      if (btn) {
+        btn.textContent = document.body.classList.contains('theme-dark') ? '☀️' : '🌙';
+      }
+    }
+
+    // --- Events ---
+    function setupEventListeners() {
+      document.getElementById('themeToggleBtn').addEventListener('click', toggleTheme);
+
+      // Back to Table Button: closes this overview tab to return to the quotation table
+      const backBtn = document.getElementById('backToTableBtn');
+      if (backBtn) {
+        backBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          window.close();
+          setTimeout(() => {
+            window.location.href = `index.html?saj=${encodeURIComponent(currentSaj)}`;
+          }, 150);
+        });
+      }
+
+      // SAJ Switcher
+      document.getElementById('sajQuickSwitcher').addEventListener('change', (e) => {
+        const val = e.target.value;
+        if (val) {
+          switchSaj(val);
+        }
+      });
+
+      // Shortcut Buttons
+      document.getElementById('addPartToSajBtn').addEventListener('click', () => openAddPartPage());
+      document.getElementById('addPartToSajBtn2').addEventListener('click', () => openAddPartPage());
+      document.getElementById('exportExcelSajBtn').addEventListener('click', () => exportProjectToCsv());
+
+      // Unit Modal
+      document.getElementById('openAddUnitModalBtn').addEventListener('click', () => openUnitModal());
+      document.getElementById('closeUnitModalBtn').addEventListener('click', () => closeUnitModal());
+      document.getElementById('cancelUnitModalBtn').addEventListener('click', () => closeUnitModal());
+      document.getElementById('saveUnitModalBtn').addEventListener('click', () => saveUnitSpecification());
+
+      // PDF Drag & Drop and Upload
+      const dropzone = document.getElementById('pdfDropzone');
+      const fileInput = document.getElementById('pdfFileInput');
+      const triggerBtn = document.getElementById('triggerPdfUploadBtn');
+
+      triggerBtn.addEventListener('click', () => fileInput.click());
+      dropzone.addEventListener('click', () => fileInput.click());
+
+      dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('drag-over');
+      });
+
+      dropzone.addEventListener('dragleave', () => {
+        dropzone.classList.remove('drag-over');
+      });
+
+      dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('drag-over');
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          handlePdfUpload(e.dataTransfer.files[0]);
+        }
+      });
+
+      fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files.length > 0) {
+          handlePdfUpload(e.target.files[0]);
+        }
+      });
+
+      // PDF Viewer Modal
+      document.getElementById('closePdfViewerBtn').addEventListener('click', () => closePdfViewer());
+
+      // Component Detail Modal
+      document.getElementById('closeCompDetailBtn').addEventListener('click', () => closeCompDetail());
+      document.getElementById('closeCompDetailFooterBtn').addEventListener('click', () => closeCompDetail());
+      document.getElementById('editPartInAddFormBtn').addEventListener('click', () => {
+        if (state.selectedCompForDetail) {
+          const comp = state.selectedCompForDetail;
+          closeCompDetail();
+          openAddPartPage(comp);
+        }
+      });
+
+      // Filter pills in Card 3
+      document.querySelectorAll('#partsFilterPills .filter-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#partsFilterPills .filter-pill').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.activeFilter = btn.dataset.filter;
+          renderQuickPartsTable();
+        });
+      });
+
+      // Search filter in Card 3
+      document.getElementById('partsSearchFilterInput').addEventListener('input', (e) => {
+        state.searchQuery = e.target.value.toLowerCase().trim();
+        renderQuickPartsTable();
+      });
+    }
+
+    // --- Load Projects ---
+    async function loadProjects(initialSaj = null) {
+      try {
+        const res = await fetch('/api/projects');
+        const data = await res.json();
+        state.projects = data.projects || [];
+
+        const select = document.getElementById('sajQuickSwitcher');
+        select.innerHTML = '';
+
+        if (state.projects.length === 0) {
+          select.innerHTML = '<option value="">No projects registered</option>';
+          return;
+        }
+
+        let targetSaj = initialSaj;
+
+        state.projects.forEach(p => {
+          const opt = document.createElement('option');
+          opt.value = p.saj;
+          opt.textContent = `SAJ ${p.saj} — ${p.project_name || 'Project ' + p.saj} (${p.total_parts || 0} parts)`;
+          select.appendChild(opt);
+
+          if (!targetSaj) {
+            targetSaj = p.saj;
+          }
+        });
+
+        // If provided initial SAJ matches
+        if (initialSaj) {
+          const found = state.projects.some(p => p.saj.toString().toUpperCase() === initialSaj.toString().toUpperCase());
+          if (found) targetSaj = initialSaj;
+        }
+
+        select.value = targetSaj;
+        switchSaj(targetSaj, false);
+
+      } catch (err) {
+        showToast(`Failed to load projects: ${err.message}`);
+      }
+    }
+
+    function switchSaj(saj, updateUrl = true) {
+      state.currentSaj = saj;
+      const select = document.getElementById('sajQuickSwitcher');
+      if (select) select.value = saj;
+
+      if (updateUrl && window.history && window.history.replaceState) {
+        const url = new URL(window.location);
+        url.searchParams.set('saj', saj);
+        window.history.replaceState({}, '', url);
+      }
+
+      // Update back button href
+      document.getElementById('backToTableBtn').href = `index.html?saj=${encodeURIComponent(saj)}`;
+
+      loadProjectDossier(saj);
+    }
+
+    // --- Load Project Dossier ---
+    async function loadProjectDossier(saj) {
+      try {
+        const res = await fetch(`/api/projects/${encodeURIComponent(saj)}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const dossier = await res.json();
+        state.dossier = dossier;
+
+        renderHeader(dossier);
+        renderUnits(dossier.units || []);
+        renderPdfs(dossier.documents || []);
+        renderReadinessAndParts(dossier.components || []);
+
+      } catch (err) {
+        showToast(`Error loading SAJ ${saj}: ${err.message}`);
+      }
+    }
+
+    // --- Render Header ---
+    function renderHeader(dossier) {
+      document.getElementById('headerSajBadge').textContent = `SAJ ${dossier.saj}`;
+      document.getElementById('headerProjectName').textContent = dossier.project_name || `Project ${dossier.saj}`;
+      const customer = dossier.client_customer || 'Commercial Client';
+      const city = dossier.city ? ` • ${dossier.city}` : '';
+      const remarks = dossier.remarks ? ` • ${dossier.remarks}` : '';
+      document.getElementById('headerCustomerText').textContent = `${customer}${city}${remarks}`;
+      document.title = `SAJ ${dossier.saj} Overview — Ultimate Database Hunter`;
+    }
+
+    // --- Render Card 1: Equipment & Units Breakdown ---
+    function renderUnits(units) {
+      const container = document.getElementById('unitsGridContainer');
+      const countTag = document.getElementById('unitsCountTag');
+      countTag.textContent = `${units.length} Unit${units.length === 1 ? '' : 's'} Configured`;
+
+      // Update PDF unit tag dropdown
+      const pdfUnitSelect = document.getElementById('pdfUnitTagSelect');
+      pdfUnitSelect.innerHTML = '<option value="All Units Combined">All Units Combined</option>';
+      units.forEach(u => {
+        const opt = document.createElement('option');
+        opt.value = u.unit_label;
+        opt.textContent = u.unit_label;
+        pdfUnitSelect.appendChild(opt);
+      });
+
+      if (!units || units.length === 0) {
+        container.innerHTML = `
+          <div style="grid-column: 1/-1; text-align: center; padding: 24px; color: var(--text-muted); background: var(--bg-page); border-radius: var(--radius-sm); border: 1px dashed var(--border);">
+            🏢 <strong>No specific unit configurations saved yet.</strong><br>
+            Click "➕ Add / Edit Unit Specification" above to record elevator specifications (Capacity, Speed, Drive, Controller) for this project.
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = '';
+      units.forEach(u => {
+        const box = document.createElement('div');
+        box.className = 'unit-box';
+        box.innerHTML = `
+          <div class="unit-box-top">
+            <span class="unit-pill-badge">${escapeHtml(u.unit_label)}</span>
+            <span class="unit-parts-badge">⚙️ ${u.parts_count || 0} Parts Logged</span>
+          </div>
+
+          <div class="unit-spec-list">
+            <span class="spec-k">Elevator Type:</span>
+            <span class="spec-v">${escapeHtml(u.elevator_type || 'Pending Parts List')}</span>
+
+            <span class="spec-k">Capacity:</span>
+            <span class="spec-v">${escapeHtml(u.capacity || '-')}</span>
+
+            <span class="spec-k">Rated Speed:</span>
+            <span class="spec-v">${escapeHtml(u.speed || '-')}</span>
+
+            <span class="spec-k">Drive / VFD:</span>
+            <span class="spec-v">${escapeHtml(u.drive_model || '-')}</span>
+
+            <span class="spec-k">Controller:</span>
+            <span class="spec-v">${escapeHtml(u.controller_model || '-')}</span>
+
+            <span class="spec-k">Stops / Floors:</span>
+            <span class="spec-v">${escapeHtml(u.floors || '-')}</span>
+
+            <span class="spec-k">Door System:</span>
+            <span class="spec-v">${escapeHtml(u.door_type || '-')}</span>
+          </div>
+
+          ${u.notes ? `<div style="font-size:11.5px; color:var(--text-muted); font-style:italic;">"${escapeHtml(u.notes)}"</div>` : ''}
+
+          <div class="unit-box-footer">
+            <button class="unit-edit-btn" onclick="openUnitModal('${escapeJsString(u.unit_label)}')">
+              ✏️ Edit Specifications
+            </button>
+            <button class="unit-edit-btn" onclick="openAddPartPageForUnit('${escapeJsString(u.unit_label)}')">
+              ➕ Add Part to this Unit
+            </button>
+          </div>
+        `;
+        container.appendChild(box);
+      });
+    }
+
+    // --- Render Card 2: As-Built PDF Hub ---
+    function renderPdfs(documents) {
+      const grid = document.getElementById('pdfDocsGrid');
+      const countTag = document.getElementById('pdfCountTag');
+      countTag.textContent = `${documents.length} PDF${documents.length === 1 ? '' : 's'} Attached`;
+
+      if (!documents || documents.length === 0) {
+        grid.innerHTML = `
+          <div style="grid-column: 1/-1; text-align: center; padding: 24px; color: var(--text-muted); background: var(--bg-page); border-radius: var(--radius-sm); border: 1px dashed var(--border);">
+            📄 <strong>No As-Built PDF documents attached yet for this SAJ.</strong><br>
+            Drag and drop factory schematics, parts lists, or drawing PDFs into the zone above to attach them here.
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = '';
+      documents.forEach(doc => {
+        const card = document.createElement('div');
+        card.className = 'pdf-doc-card';
+
+        const sizeFormatted = formatFileSize(doc.file_size);
+        const fileUrl = `/${doc.file_path.replace(/^\/+/, '')}`;
+
+        card.innerHTML = `
+          <div class="pdf-file-icon">📄</div>
+          <div class="pdf-doc-details">
+            <div class="pdf-doc-name" title="${escapeHtml(doc.file_name)}">${escapeHtml(doc.file_name)}</div>
+            <div class="pdf-doc-meta">
+              <span class="pdf-unit-pill">${escapeHtml(doc.unit_tag || 'All Units')}</span>
+              <span class="pdf-category-pill">${escapeHtml(doc.category || 'As-Built PDF')}</span>
+              <span>💾 ${sizeFormatted}</span>
+              ${doc.created_at ? `<span>📅 ${escapeHtml(doc.created_at.split(' ')[0])}</span>` : ''}
+            </div>
+            ${doc.caption ? `<div class="pdf-doc-caption">"${escapeHtml(doc.caption)}"</div>` : ''}
+            <div class="pdf-doc-actions">
+              <button class="btn btn-primary btn-sm" style="font-size:11.5px; padding:3px 8px;" onclick="openPdfViewer('${escapeJsString(fileUrl)}', '${escapeJsString(doc.file_name)}')">
+                👁️ View PDF
+              </button>
+              <a href="${escapeHtml(fileUrl)}" download="${escapeHtml(doc.file_name)}" class="btn btn-secondary btn-sm" style="font-size:11.5px; padding:3px 8px; text-decoration:none;">
+                ⬇️ Download
+              </a>
+              <button class="btn btn-secondary btn-sm" style="font-size:11.5px; padding:3px 8px; color:var(--danger);" onclick="deletePdfDocument(${doc.id}, '${escapeJsString(doc.file_name)}')">
+                🗑️
+              </button>
+            </div>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    // --- PDF Upload Handler ---
+    async function handlePdfUpload(file) {
+      if (!file) return;
+      if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
+        alert('Please select a valid .pdf file.');
+        return;
+      }
+
+      const unitTag = document.getElementById('pdfUnitTagSelect').value || 'All Units Combined';
+      const category = document.getElementById('pdfDocTypeSelect').value || 'As-Built Parts List';
+      const caption = document.getElementById('pdfCaptionInput').value.trim();
+
+      showToast(`Uploading ${file.name}...`);
+
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const dataUrl = e.target.result;
+          const payload = {
+            dataUrl: dataUrl,
+            file_name: file.name,
+            entity_type: 'project',
+            saj: state.currentSaj,
+            unit_tag: unitTag,
+            category: category,
+            caption: caption
+          };
+
+          const res = await fetch('/api/media/upload', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          const data = await res.json();
+          if (data.status === 'ok') {
+            showToast(`✅ Successfully attached ${file.name}`);
+            document.getElementById('pdfCaptionInput').value = '';
+            document.getElementById('pdfFileInput').value = '';
+            broadcastChange('project_updated', state.currentSaj);
+            loadProjectDossier(state.currentSaj);
+          } else {
+            alert(`Upload failed: ${data.message}`);
+          }
+        } catch (err) {
+          alert(`Failed to upload PDF: ${err.message}`);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function deletePdfDocument(docId, fileName) {
+      if (!confirm(`Are you sure you want to delete "${fileName}"?`)) return;
+      try {
+        const res = await fetch(`/api/media/delete/${docId}`, { method: 'POST' });
+        const data = await res.json();
+        if (data.status === 'ok') {
+          showToast(`🗑️ Document deleted`);
+          broadcastChange('project_updated', state.currentSaj);
+          loadProjectDossier(state.currentSaj);
+        } else {
+          alert(`Delete failed: ${data.message}`);
+        }
+      } catch (err) {
+        alert(`Error: ${err.message}`);
+      }
+    }
+
+    // --- PDF Viewer Modal ---
+    function openPdfViewer(url, title) {
+      document.getElementById('pdfViewerTitle').textContent = `📄 ${title}`;
+      document.getElementById('pdfViewerIframe').src = url;
+      document.getElementById('pdfNewTabLink').href = url;
+      document.getElementById('pdfViewerModalBackdrop').classList.add('show');
+    }
+
+    function closePdfViewer() {
+      document.getElementById('pdfViewerIframe').src = 'about:blank';
+      document.getElementById('pdfViewerModalBackdrop').classList.remove('show');
+    }
+
+    // --- Render Card 3: Saturation & Commercial Readiness ---
+    function renderReadinessAndParts(components) {
+      const total = components.length;
+
+      let readyCount = 0;
+      let missingSapCount = 0;
+      let unpricedCount = 0;
+
+      components.forEach(c => {
+        const hasOem = Boolean(c.oem_part_number && c.oem_part_number.trim());
+        const hasSap = Boolean(c.sap_number && c.sap_number.toString().trim());
+        const hasPrice = (c.base_price !== null && c.base_price !== undefined && Number(c.base_price) > 0);
+
+        if (!hasSap) missingSapCount++;
+        if (!hasPrice) unpricedCount++;
+        if (hasOem && hasSap && hasPrice) readyCount++;
+      });
+
+      // Update KPI Cards
+      document.getElementById('kpiTotalParts').textContent = total;
+      document.getElementById('kpiReadyToQuote').textContent = readyCount;
+      document.getElementById('kpiMissingSap').textContent = missingSapCount;
+      document.getElementById('kpiNeedsPrice').textContent = unpricedCount;
+
+      // Calculate Percentages
+      const readyPct = total > 0 ? Math.round((readyCount / total) * 100) : 0;
+      const sapGapPct = total > 0 ? Math.round((missingSapCount / total) * 100) : 0;
+      const priceGapPct = total > 0 ? Math.round((unpricedCount / total) * 100) : 0;
+
+      document.getElementById('readinessScoreTag').textContent = `${readyPct}% Commercial Ready`;
+      document.getElementById('saturationPercentText').textContent = `${readyPct}% Ready (${readyCount} / ${total} parts)`;
+
+      document.getElementById('barFillReady').style.width = `${readyPct}%`;
+      document.getElementById('barFillSapGap').style.width = `${Math.min(100 - readyPct, sapGapPct)}%`;
+      document.getElementById('barFillPriceGap').style.width = `${Math.min(100 - readyPct - sapGapPct, priceGapPct)}%`;
+
+      // Update filter pill counters
+      document.getElementById('pillFilterAll').textContent = `All Parts (${total})`;
+      document.getElementById('pillFilterMissingSap').textContent = `⚠️ Missing SAP# (${missingSapCount})`;
+      document.getElementById('pillFilterUnpriced').textContent = `🛑 Unpriced Only (${unpricedCount})`;
+      document.getElementById('pillFilterReady').textContent = `✅ Ready to Quote (${readyCount})`;
+
+      renderQuickPartsTable();
+    }
+
+    function renderQuickPartsTable() {
+      const tbody = document.getElementById('quickPartsTableBody');
+      if (!state.dossier || !state.dossier.components) {
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding: 20px;">No components logged yet.</td></tr>';
+        return;
+      }
+
+      let parts = state.dossier.components;
+
+      // Filter by active pill
+      if (state.activeFilter === 'missing-sap') {
+        parts = parts.filter(c => !c.sap_number || c.sap_number.toString().trim() === '');
+      } else if (state.activeFilter === 'unpriced') {
+        parts = parts.filter(c => c.base_price === null || c.base_price === undefined || Number(c.base_price) <= 0);
+      } else if (state.activeFilter === 'ready') {
+        parts = parts.filter(c => {
+          const hasOem = Boolean(c.oem_part_number && c.oem_part_number.trim());
+          const hasSap = Boolean(c.sap_number && c.sap_number.toString().trim());
+          const hasPrice = (c.base_price !== null && c.base_price !== undefined && Number(c.base_price) > 0);
+          return hasOem && hasSap && hasPrice;
+        });
+      }
+
+      // Filter by search query
+      if (state.searchQuery) {
+        const q = state.searchQuery;
+        parts = parts.filter(c => {
+          return (c.material_name && c.material_name.toLowerCase().includes(q)) ||
+                 (c.oem_part_number && c.oem_part_number.toLowerCase().includes(q)) ||
+                 (c.sap_number && c.sap_number.toString().toLowerCase().includes(q)) ||
+                 (c.category && c.category.toLowerCase().includes(q)) ||
+                 (c.unit_label && c.unit_label.toLowerCase().includes(q));
+        });
+      }
+
+      if (parts.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8" style="text-align:center; padding: 24px; color:var(--text-muted);">
+              No components match the active filter or search criteria.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = '';
+      parts.forEach(c => {
+        const tr = document.createElement('tr');
+
+        const hasSap = Boolean(c.sap_number && c.sap_number.toString().trim());
+        const hasPrice = (c.base_price !== null && c.base_price !== undefined && Number(c.base_price) > 0);
+
+        const sapHtml = hasSap
+          ? `<span class="badge-sap-ok">${escapeHtml(c.sap_number)}</span>`
+          : `<span class="badge-sap-missing" onclick="promptAssignSap(${c.component_id})" title="Click to assign SAP#">+ Missing SAP</span>`;
+
+        const priceHtml = hasPrice
+          ? `<span class="badge-price-ok">${Number(c.base_price).toFixed(2)}</span>`
+          : `<span class="badge-price-missing">Unquoted</span>`;
+
+        const subHtml = (c.sub_material_name || c.sub_part_number || c.sub_sap_number)
+          ? `<span style="font-size:11px; font-weight:700; color:var(--primary);">🔄 ${escapeHtml(c.sub_material_name || c.sub_part_number)}</span>`
+          : `<span style="font-size:11px; color:var(--text-muted);">-</span>`;
+
+        tr.innerHTML = `
+          <td><span style="font-weight:700; font-size:11.5px; background:var(--badge-bg); padding:2px 6px; border-radius:3px;">${escapeHtml(c.unit_label || 'All')}</span></td>
+          <td><span style="font-size:11.5px; color:var(--text-muted);">${escapeHtml(c.category || 'Spare')}</span></td>
+          <td>
+            <a href="javascript:void(0)" style="font-weight:700; color:var(--text-main); text-decoration:none;" onclick="openCompDetail(${c.component_id})">
+              ${escapeHtml(c.material_name)}
+            </a>
+          </td>
+          <td><code style="font-size:11.5px; font-weight:700; color:var(--primary);">${escapeHtml(c.oem_part_number || '-')}</code></td>
+          <td>${sapHtml}</td>
+          <td>${priceHtml}</td>
+          <td>${subHtml}</td>
+          <td style="text-align: right; white-space: nowrap;">
+            <button class="btn btn-secondary btn-sm" style="font-size:11px; padding:3px 6px;" onclick="openCompDetail(${c.component_id})" title="View complete details">
+              🔍
+            </button>
+            <button class="btn btn-primary btn-sm" style="font-size:11px; padding:3px 6px;" onclick="openAddPartPageForEdit(${c.component_id})" title="Add/Edit in Add Part Page">
+              ✏️
+            </button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // --- Component Detail Modal ---
+    async function openCompDetail(compId) {
+      try {
+        const res = await fetch(`/api/components/${compId}`);
+        if (!res.ok) throw new Error('Not found');
+        const c = await res.json();
+        state.selectedCompForDetail = c;
+
+        document.getElementById('compDetailTitle').textContent = `⚙️ ${c.material_name}`;
+
+        const body = document.getElementById('compDetailBody');
+
+        const subsHtml = (c.substitutes && c.substitutes.length > 0)
+          ? c.substitutes.map(s => `
+              <div style="background:var(--bg-page); border:1px solid var(--border); border-radius:6px; padding:8px 12px; margin-top:6px; font-size:12px;">
+                <strong>🔄 ${escapeHtml(s.material_name)}</strong><br>
+                OEM Part#: <code>${escapeHtml(s.oem_part_number || '-')}</code> | SAP#: <strong>${escapeHtml(s.sap_number || 'None')}</strong><br>
+                Source: <em>${escapeHtml(s.reference_source || 'Equivalent')}</em>
+              </div>
+            `).join('')
+          : '<div style="color:var(--text-muted); font-size:12px; margin-top:4px;">No substitute parts configured.</div>';
+
+        const photosHtml = (c.media && c.media.length > 0)
+          ? `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;">
+              ${c.media.map(m => `
+                <img src="/${m.file_path}" style="width:70px; height:70px; object-fit:cover; border-radius:4px; border:1px solid var(--border);" alt="photo">
+              `).join('')}
+             </div>`
+          : '<div style="color:var(--text-muted); font-size:12px; margin-top:4px;">No photos attached.</div>';
+
+        body.innerHTML = `
+          <div style="display:grid; grid-template-columns: 120px 1fr; gap:6px 12px; font-size:13px;">
+            <span style="color:var(--text-muted); font-weight:600;">Category:</span>
+            <span><strong>${escapeHtml(c.category)}</strong></span>
+
+            <span style="color:var(--text-muted); font-weight:600;">OEM Part #:</span>
+            <span><code>${escapeHtml(c.oem_part_number || 'None')}</code></span>
+
+            <span style="color:var(--text-muted); font-weight:600;">SAP Material #:</span>
+            <span><strong>${escapeHtml(c.sap_number || 'Pending ERP Code')}</strong></span>
+
+            <span style="color:var(--text-muted); font-weight:600;">Base Price:</span>
+            <span><strong>${c.base_price ? Number(c.base_price).toFixed(2) + ' SAR' : 'Unquoted'}</strong></span>
+
+            <span style="color:var(--text-muted); font-weight:600;">Specifications:</span>
+            <span>${escapeHtml(c.specifications || '-')}</span>
+          </div>
+
+          <div style="margin-top:12px; border-top:1px solid var(--border); padding-top:10px;">
+            <h4 style="font-size:13px; font-weight:800; color:var(--text-main);">Substitute Options &amp; Lineage</h4>
+            ${subsHtml}
+          </div>
+
+          <div style="margin-top:12px; border-top:1px solid var(--border); padding-top:10px;">
+            <h4 style="font-size:13px; font-weight:800; color:var(--text-main);">Attached Photos &amp; Nameplates</h4>
+            ${photosHtml}
+          </div>
+        `;
+
+        document.getElementById('compDetailModalBackdrop').classList.add('show');
+      } catch (err) {
+        showToast(`Failed to load component details: ${err.message}`);
+      }
+    }
+
+    function closeCompDetail() {
+      document.getElementById('compDetailModalBackdrop').classList.remove('show');
+      state.selectedCompForDetail = null;
+    }
+
+    // --- Quick Assign SAP ---
+    async function promptAssignSap(compId) {
+      const sap = prompt('Enter 7-digit SAP Material # for this component:');
+      if (sap && sap.trim()) {
+        try {
+          const res = await fetch('/api/project-components', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              saj: state.currentSaj || 'GENERAL',
+              component_id: compId,
+              sap_number: sap.trim()
+            })
+          });
+          const data = await res.json();
+          if (data.status === 'ok') {
+            showToast('✅ SAP# assigned successfully');
+            broadcastChange('part_added', state.currentSaj);
+            loadProjectDossier(state.currentSaj);
+          }
+        } catch (err) {
+          alert('Failed to assign SAP#: ' + err.message);
+        }
+      }
+    }
+
+    // --- Unit Specification Modal ---
+    function openUnitModal(targetUnitLabel = null) {
+      const modal = document.getElementById('unitModalBackdrop');
+      const title = document.getElementById('unitModalTitle');
+
+      if (targetUnitLabel && state.dossier && state.dossier.units) {
+        const u = state.dossier.units.find(x => x.unit_label.toLowerCase() === targetUnitLabel.toLowerCase());
+        if (u) {
+          title.textContent = `✏️ Edit Specification: ${u.unit_label}`;
+          document.getElementById('unitInputLabel').value = u.unit_label;
+          document.getElementById('unitInputType').value = u.elevator_type || 'Passenger Elevator (Traction)';
+          document.getElementById('unitInputCapacity').value = u.capacity || '';
+          document.getElementById('unitInputSpeed').value = u.speed || '';
+          document.getElementById('unitInputDrive').value = u.drive_model || '';
+          document.getElementById('unitInputController').value = u.controller_model || '';
+          document.getElementById('unitInputFloors').value = u.floors || '';
+          document.getElementById('unitInputDoor').value = u.door_type || '';
+          document.getElementById('unitInputNotes').value = u.notes || '';
+          modal.classList.add('show');
+          return;
+        }
+      }
+
+      // Default new unit
+      const nextUnitNum = (state.dossier && state.dossier.units) ? state.dossier.units.length + 1 : 1;
+      title.textContent = `➕ Add Unit Specification (SAJ ${state.currentSaj})`;
+      document.getElementById('unitInputLabel').value = `Unit ${nextUnitNum}`;
+      document.getElementById('unitInputType').value = 'Passenger Elevator (Traction)';
+      document.getElementById('unitInputCapacity').value = '1000 kg (13 Persons)';
+      document.getElementById('unitInputSpeed').value = '1.75 m/s';
+      document.getElementById('unitInputDrive').value = 'Yaskawa L1000A / NICE3000+';
+      document.getElementById('unitInputController').value = 'STEP F5021 / Microprocessor';
+      document.getElementById('unitInputFloors').value = '10 Stops';
+      document.getElementById('unitInputDoor').value = 'Center Opening (2-Panel)';
+      document.getElementById('unitInputNotes').value = '';
+      modal.classList.add('show');
+    }
+
+    function closeUnitModal() {
+      document.getElementById('unitModalBackdrop').classList.remove('show');
+    }
+
+    async function saveUnitSpecification() {
+      const label = document.getElementById('unitInputLabel').value.trim();
+      if (!label) {
+        alert('Please enter a Unit Identifier (e.g. Unit 1, Unit 2).');
+        return;
+      }
+
+      const payload = {
+        saj: state.currentSaj,
+        unit_label: label,
+        elevator_type: document.getElementById('unitInputType').value,
+        capacity: document.getElementById('unitInputCapacity').value.trim(),
+        speed: document.getElementById('unitInputSpeed').value.trim(),
+        drive_model: document.getElementById('unitInputDrive').value.trim(),
+        controller_model: document.getElementById('unitInputController').value.trim(),
+        floors: document.getElementById('unitInputFloors').value.trim(),
+        door_type: document.getElementById('unitInputDoor').value.trim(),
+        notes: document.getElementById('unitInputNotes').value.trim()
+      };
+
+      try {
+        const res = await fetch('/api/projects/units', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        const data = await res.json();
+        if (data.status === 'ok') {
+          showToast(`✅ Unit specification for ${label} saved`);
+          closeUnitModal();
+          broadcastChange('project_updated', state.currentSaj);
+          loadProjectDossier(state.currentSaj);
+        } else {
+          alert('Save failed: ' + data.message);
+        }
+      } catch (err) {
+        alert('Error saving unit specification: ' + err.message);
+      }
+    }
+
+    // --- Shortcuts & Navigation ---
+    function openAddPartPage(comp = null) {
+      let url = `add_part.html?saj=${encodeURIComponent(state.currentSaj)}`;
+      if (comp && comp.oem_part_number) {
+        url += `&part=${encodeURIComponent(comp.oem_part_number)}`;
+      }
+      window.open(url, '_blank');
+    }
+
+    function openAddPartPageForUnit(unitLabel) {
+      const url = `add_part.html?saj=${encodeURIComponent(state.currentSaj)}&unit=${encodeURIComponent(unitLabel)}`;
+      window.open(url, '_blank');
+    }
+
+    function openAddPartPageForEdit(compId) {
+      if (state.dossier && state.dossier.components) {
+        const c = state.dossier.components.find(x => x.component_id === compId);
+        if (c) {
+          openAddPartPage(c);
+          return;
+        }
+      }
+      openAddPartPage();
+    }
+
+    // Export Project Parts to CSV/Excel
+    function exportProjectToCsv() {
+      if (!state.dossier || !state.dossier.components || state.dossier.components.length === 0) {
+        alert('No parts in this project to export.');
+        return;
+      }
+
+      const rows = [];
+      rows.push(['SAJ', 'Unit', 'Category', 'Component / Material Name', 'OEM Part Number', 'SAP Number', 'Base Price (SAR)', 'Substitute Part', 'Substitute SAP', 'Remarks']);
+
+      state.dossier.components.forEach(c => {
+        rows.push([
+          state.dossier.saj,
+          c.unit_label || 'All',
+          c.category || 'Elevator Spare',
+          c.material_name || '',
+          c.oem_part_number || '',
+          c.sap_number || '',
+          c.base_price || '',
+          c.sub_part_number || '',
+          c.sub_sap_number || '',
+          c.project_notes || ''
+        ]);
+      });
+
+      const csvContent = rows.map(r => r.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+      const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `SAJ_${state.dossier.saj}_Parts_Overview_${new Date().toISOString().slice(0,10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('📥 Project CSV exported successfully');
+    }
+
+    // --- Helpers ---
+    function formatFileSize(bytes) {
+      if (!bytes || bytes === 0) return '0 KB';
+      const num = Number(bytes);
+      if (num < 1024) return `${num} B`;
+      if (num < 1024 * 1024) return `${(num / 1024).toFixed(1)} KB`;
+      return `${(num / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('overviewToast');
+      toast.textContent = msg;
+      toast.classList.add('show');
+      clearTimeout(toast.timer);
+      toast.timer = setTimeout(() => {
+        toast.classList.remove('show');
+      }, 3000);
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function escapeJsString(str) {
+      if (!str) return '';
+      return String(str).replace(/'/g, "\\'").replace(/"/g, '\\"');
+    }
+  </script>
+</body>
+</html>

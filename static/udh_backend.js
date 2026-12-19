@@ -1,0 +1,921 @@
+/**
+ * Ultimate Database Hunter - in-browser backend (no scripts, no server)
+ *
+ * This file replaces the old server.ps1 / server.py. The original pages still call
+ * fetch('/api/...'); this file answers those calls inside the browser, reading and
+ * writing the SAME files the old server used:
+ *
+ *     <your folder>/data/database.json
+ *     <your folder>/data/media/...        (photos, PDFs, datasheets, parts lists)
+ *
+ * It uses the browser's File System Access API (Edge / Chrome). Nothing is uploaded
+ * anywhere; the data stays in your folder on your PC.
+ *
+ * Must be loaded BEFORE app.js / the page scripts.
+ */
+(function (global) {
+  'use strict';
+
+  const NATIVE_FETCH = global.fetch ? global.fetch.bind(global) : null;
+  const IDB_NAME = 'udh_folder_handle_v1';
+  const IDB_STORE = 'handles';
+
+  // ------------------------------------------------------------------ helpers
+  const str = (v) => (v === null || v === undefined ? '' : String(v));
+  const trim = (v) => str(v).trim();
+  const safeStr = (o, k) => (o && o[k] !== null && o[k] !== undefined ? String(o[k]) : '');
+  const ci = (a, b) => str(a).toLowerCase() === str(b).toLowerCase(); // PowerShell -eq on strings
+  const idEq = (a, b) => a !== null && a !== undefined && b !== null && b !== undefined && str(a).trim() === str(b).trim();
+  // PowerShell truthiness for JSON scalars: null, "", 0 and false are false
+  const truthy = (v) => !(v === null || v === undefined || v === '' || v === 0 || v === false);
+  const cleanSajKey = (v) => str(v).replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  const stem = (v) => (trim(v) ? trim(v).toLowerCase().replace(/^(ya|ba|ca|km|ye|be|ka|bx|ke|yx)/, '') : '');
+  const pad = (n) => String(n).padStart(2, '0');
+  const localStamp = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  };
+  const utcIso = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+  const maxId = (arr, field = 'id') => (arr || []).reduce((m, x) => (Number(x[field]) > m ? Number(x[field]) : m), 0);
+  const MIME = {
+    pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
+    webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp', txt: 'text/plain', json: 'application/json'
+  };
+  const mimeOf = (name) => MIME[(str(name).split('.').pop() || '').toLowerCase()] || 'application/octet-stream';
+
+  // ------------------------------------------------------------- handle store
+  function idbOpen() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore(IDB_STORE);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async function idbGet(key) {
+    const db = await idbOpen();
+    return new Promise((resolve, reject) => {
+      const r = db.transaction(IDB_STORE).objectStore(IDB_STORE).get(key);
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+  }
+  async function idbPut(key, val) {
+    const db = await idbOpen();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put(val, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  // -------------------------------------------------------------------- state
+  const S = {
+    rootHandle: null,
+    dataDir: null,
+    mediaDir: null,
+    folderName: '',
+    connected: false,
+    backedUp: false,
+    blobCache: new Map()
+  };
+  let readyResolve;
+  const readyPromise = new Promise((res) => { readyResolve = res; });
+
+  const EMPTY_DB = () => ({
+    version: '1.0',
+    lastUpdated: utcIso(),
+    projects: [], datasheets: [], components: [], project_components: [], substitutes: [], media: []
+  });
+
+  // ---------------------------------------------------------------- file I/O
+  async function getFileHandle(dir, name, create) {
+    try { return await dir.getFileHandle(name, { create: !!create }); } catch (e) { return null; }
+  }
+
+  // Resolve "media/sub/file.pdf" (relative to data dir) -> {dir, name}
+  async function resolveParent(relPath, create) {
+    const parts = str(relPath).replace(/\\/g, '/').split('/').filter((p) => p && p !== '.' && p !== '..');
+    if (!parts.length) return null;
+    let dir = S.dataDir;
+    for (let i = 0; i < parts.length - 1; i++) {
+      try { dir = await dir.getDirectoryHandle(parts[i], { create: !!create }); } catch (e) { return null; }
+    }
+    return { dir, name: parts[parts.length - 1] };
+  }
+  async function readFileByPath(relPath) {
+    const loc = await resolveParent(relPath, false);
+    if (!loc) return null;
+    const fh = await getFileHandle(loc.dir, loc.name, false);
+    return fh ? fh.getFile() : null;
+  }
+
+  async function readDb() {
+    const fh = await getFileHandle(S.dataDir, 'database.json', false);
+    if (!fh) return EMPTY_DB();
+    const text = (await (await fh.getFile()).text()).replace(/^\uFEFF/, '');
+    if (!text.trim()) return EMPTY_DB();
+    const db = JSON.parse(text);
+    ['projects', 'datasheets', 'components', 'project_components', 'substitutes', 'media'].forEach((k) => {
+      if (!Array.isArray(db[k])) db[k] = db[k] ? [db[k]] : [];
+    });
+    return db;
+  }
+
+  async function writeDb(db) {
+    // One rolling safety copy per session, taken just before the first write.
+    if (!S.backedUp) {
+      S.backedUp = true;
+      try {
+        const cur = await getFileHandle(S.dataDir, 'database.json', false);
+        if (cur) {
+          const bak = await S.dataDir.getFileHandle('database.backup.json', { create: true });
+          const w = await bak.createWritable();
+          await w.write(await cur.getFile());
+          await w.close();
+        }
+      } catch (e) { console.warn('UDH: backup copy skipped', e); }
+    }
+    db.lastUpdated = utcIso();
+    const fh = await S.dataDir.getFileHandle('database.json', { create: true });
+    const w = await fh.createWritable();
+    await w.write(JSON.stringify(db, null, 2));
+    await w.close();
+  }
+
+  // One writer at a time, across tabs where Web Locks exist.
+  function withLock(fn) {
+    if (global.navigator && navigator.locks && navigator.locks.request) {
+      return navigator.locks.request('udh-database-lock', fn);
+    }
+    return fn();
+  }
+
+  // -------------------------------------------------------------- connection
+  async function hasEntry(dir, name) {
+    try { await dir.getFileHandle(name); return true; } catch (e) { return false; }
+  }
+
+  async function adopt(handle, allowCreate) {
+    let dataDir = null;
+    if (await hasEntry(handle, 'database.json')) {
+      dataDir = handle;
+    } else {
+      try { dataDir = await handle.getDirectoryHandle('data'); } catch (e) { dataDir = null; }
+    }
+    if (!dataDir) {
+      if (!allowCreate) throw new Error('No database found in that folder.');
+      const ok = global.confirm(
+        'No "data" folder with database.json was found inside "' + handle.name + '".\n\n' +
+        'Create a NEW empty database here?\n\n' +
+        '(Choose Cancel and pick your existing ULTIMATE DATABASE HUNTER folder instead if you already have one.)'
+      );
+      if (!ok) throw new Error('cancelled');
+      dataDir = await handle.getDirectoryHandle('data', { create: true });
+      const fh = await dataDir.getFileHandle('database.json', { create: true });
+      const w = await fh.createWritable();
+      await w.write(JSON.stringify(EMPTY_DB(), null, 2));
+      await w.close();
+    }
+    S.rootHandle = handle;
+    S.dataDir = dataDir;
+    S.mediaDir = await dataDir.getDirectoryHandle('media', { create: true });
+    S.folderName = handle.name;
+    S.connected = true;
+    await idbPut('root', handle);
+    hideOverlay();
+    updateBadges();
+    readyResolve(true);
+  }
+
+  async function pickFolder() {
+    const handle = await global.showDirectoryPicker({ id: 'udh-folder', mode: 'readwrite' });
+    await adopt(handle, true);
+  }
+
+  async function init() {
+    if (typeof global.showDirectoryPicker !== 'function') {
+      showOverlay('unsupported');
+      return;
+    }
+    let saved = null;
+    try { saved = await idbGet('root'); } catch (e) { saved = null; }
+    if (saved) {
+      try {
+        const perm = await saved.queryPermission({ mode: 'readwrite' });
+        if (perm === 'granted') { await adopt(saved, false); return; }
+      } catch (e) { /* fall through to overlay */ }
+      showOverlay('reconnect', saved);
+    } else {
+      showOverlay('first');
+    }
+  }
+
+  // ----------------------------------------------------------------- overlay
+  let overlayEl = null;
+  function hideOverlay() { if (overlayEl) { overlayEl.remove(); overlayEl = null; } }
+  function showOverlay(mode, handle) {
+    hideOverlay();
+    const wrap = document.createElement('div');
+    wrap.id = 'udhConnectOverlay';
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(15,23,42,.88);display:flex;align-items:center;justify-content:center;font-family:Roboto,Segoe UI,Arial,sans-serif;';
+    const card = document.createElement('div');
+    card.style.cssText = 'background:#fff;color:#1e293b;max-width:520px;width:92%;border-radius:14px;padding:28px 30px;box-shadow:0 20px 60px rgba(0,0,0,.45);';
+    const h = document.createElement('h2');
+    h.style.cssText = 'margin:0 0 10px;font-size:20px;';
+    const p = document.createElement('p');
+    p.style.cssText = 'margin:0 0 18px;font-size:14px;line-height:1.55;color:#475569;';
+    const btn = document.createElement('button');
+    btn.style.cssText = 'background:#2563eb;color:#fff;border:0;border-radius:8px;padding:11px 18px;font-size:14px;font-weight:600;cursor:pointer;';
+    const err = document.createElement('div');
+    err.style.cssText = 'margin-top:14px;font-size:13px;color:#b91c1c;white-space:pre-wrap;';
+    card.append(h, p);
+
+    if (mode === 'unsupported') {
+      h.textContent = 'Please open this in Microsoft Edge or Google Chrome';
+      p.textContent = 'This app saves directly to a folder on your PC. That feature is available in Edge and Chrome, but not in this browser.';
+    } else if (mode === 'reconnect') {
+      h.textContent = 'Reconnect to your database folder';
+      p.textContent = 'Your browser needs a click to allow access to "' + (handle && handle.name) + '" again. Your data has not been touched.';
+      btn.textContent = '🔓 Reconnect to "' + (handle && handle.name) + '"';
+      btn.onclick = async () => {
+        try {
+          const perm = await handle.requestPermission({ mode: 'readwrite' });
+          if (perm !== 'granted') throw new Error('Permission was not granted.');
+          await adopt(handle, false);
+        } catch (e) { err.textContent = 'Could not reconnect: ' + (e.message || e); }
+      };
+      const other = document.createElement('button');
+      other.textContent = 'Choose a different folder';
+      other.style.cssText = 'margin-left:10px;background:#e2e8f0;color:#1e293b;border:0;border-radius:8px;padding:11px 14px;font-size:13px;cursor:pointer;';
+      other.onclick = async () => { try { await pickFolder(); } catch (e) { if (e.name !== 'AbortError') err.textContent = e.message || String(e); } };
+      card.append(btn, other, err);
+    } else {
+      h.textContent = 'Select your ULTIMATE DATABASE HUNTER folder';
+      p.innerHTML = 'Pick the folder that contains your <b>data</b> folder (the one with <code>database.json</code> and <code>media</code>). ' +
+        'The app reads and saves there directly. Nothing is uploaded anywhere.';
+      btn.textContent = '📁 Select folder';
+      btn.onclick = async () => { try { await pickFolder(); } catch (e) { if (e.name !== 'AbortError' && e.message !== 'cancelled') err.textContent = e.message || String(e); } };
+      card.append(btn, err);
+    }
+    wrap.append(card);
+    overlayEl = wrap;
+    (document.body || document.documentElement).append(wrap);
+    if (!document.body) document.addEventListener('DOMContentLoaded', () => document.body.append(wrap), { once: true });
+  }
+
+  function updateBadges() {
+    const apply = () => {
+      const t = document.getElementById('lanUrlText');
+      if (t && S.connected) t.textContent = '📁 ' + S.folderName;
+      const badge = document.getElementById('lanStatusBadge');
+      if (badge) {
+        badge.title = 'Connected to folder "' + S.folderName + '". Click to change folder.';
+        badge.style.cursor = 'pointer';
+        if (!badge.__udhBound) {
+          badge.__udhBound = true;
+          badge.addEventListener('click', async () => {
+            try { await pickFolder(); global.location.reload(); } catch (e) { /* cancelled */ }
+          });
+        }
+      }
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', apply, { once: true });
+    else apply();
+  }
+
+  // --------------------------------------------------------- media -> blob URL
+  const MEDIA_RE = /^\/?(?:data\/)?(media\/[^?#]+)/i;
+  async function blobUrlFor(relPath) {
+    if (S.blobCache.has(relPath)) return S.blobCache.get(relPath);
+    await readyPromise;
+    const file = await readFileByPath(relPath);
+    if (!file) throw new Error('File not found: ' + relPath);
+    const url = URL.createObjectURL(new Blob([file], { type: mimeOf(relPath) }));
+    S.blobCache.set(relPath, url);
+    return url;
+  }
+  function relFromAttr(v) {
+    const m = str(v).match(MEDIA_RE);
+    if (!m) return null;
+    let rel = m[1];
+    try { rel = decodeURIComponent(rel); } catch (e) { /* keep raw */ }
+    return rel;
+  }
+  function swapAttr(el, attr) {
+    const raw = el.getAttribute(attr);
+    const rel = relFromAttr(raw);
+    if (!rel) return;
+    blobUrlFor(rel).then((u) => { if (el.getAttribute(attr) === raw) el.setAttribute(attr, u); })
+      .catch(() => { el.setAttribute('data-udh-missing', rel); });
+  }
+  function scan(root) {
+    if (!root || root.nodeType !== 1) return;
+    if (root.hasAttribute('src')) swapAttr(root, 'src');
+    if (root.hasAttribute('href')) swapAttr(root, 'href');
+    root.querySelectorAll('[src],[href]').forEach((el) => {
+      if (el.hasAttribute('src')) swapAttr(el, 'src');
+      if (el.hasAttribute('href')) swapAttr(el, 'href');
+    });
+  }
+  function startMediaObserver() {
+    const mo = new MutationObserver((muts) => {
+      for (const m of muts) {
+        if (m.type === 'attributes') swapAttr(m.target, m.attributeName);
+        else m.addedNodes.forEach((n) => scan(n));
+      }
+    });
+    mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'href'] });
+    // Clicking a media link before it was swapped still works
+    document.addEventListener('click', (e) => {
+      const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+      if (!a) return;
+      const rel = relFromAttr(a.getAttribute('href'));
+      if (!rel) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const w = a.target === '_blank' ? global.open('', '_blank') : null;
+      blobUrlFor(rel).then((u) => { if (w) w.location.href = u; else global.location.href = u; })
+        .catch((err) => { if (w) w.close(); global.alert('Could not open file: ' + (err.message || err)); });
+    }, true);
+  }
+
+  // ------------------------------------------------------------------ routes
+  const ok = (json, status = 200) => ({ status, json });
+  const notFound = (msg) => ({ status: 404, json: { status: 'error', message: msg || 'Not found' } });
+
+  function findComponent(db, id) { return db.components.find((c) => idEq(c.id, id)) || null; }
+
+  function compFields(c) {
+    return {
+      section: safeStr(c, 'section'), item_no: safeStr(c, 'item_no'),
+      assembly_dwg: safeStr(c, 'assembly_dwg'), parent_assembly_dwg: safeStr(c, 'parent_assembly_dwg'),
+      gl_code: safeStr(c, 'gl_code'), model_type: safeStr(c, 'model_type'), factory: safeStr(c, 'factory'),
+      set_code: safeStr(c, 'set_code'), manuf_period: safeStr(c, 'manuf_period'), part_level: safeStr(c, 'part_level'),
+      callout_no: safeStr(c, 'callout_no'), datasheet_code: safeStr(c, 'datasheet_code'), datasheet_path: safeStr(c, 'datasheet_path')
+    };
+  }
+
+  async function routeStatus() {
+    const db = await readDb();
+    let mediaCount = 0;
+    try { for await (const [, h] of S.mediaDir.entries()) if (h.kind === 'file') mediaCount++; } catch (e) { /* ignore */ }
+    const missingSap = db.components.filter((c) => !c.sap_number || trim(c.sap_number) === '').length;
+    return ok({
+      status: 'online', app: 'Ultimate Database Hunter (local, no server)', version: '1.0',
+      hostname: S.folderName, local_ip: '', port: '', lan_url: '', ip_url: '',
+      stats: { total_projects: db.projects.length, total_components: db.components.length, total_media: mediaCount, missing_sap: missingSap }
+    });
+  }
+
+  async function routeProjectsList() {
+    const db = await readDb();
+    const counts = new Map();
+    db.project_components.forEach((pc) => { const k = trim(pc.saj); counts.set(k, (counts.get(k) || 0) + 1); });
+    const list = db.projects.map((p) => ({
+      saj: p.saj, base_saj: safeStr(p, 'base_saj'), suffix: safeStr(p, 'suffix'),
+      project_name: p.project_name, client_customer: p.client_customer, city: p.city,
+      route: safeStr(p, 'route'), remarks: p.remarks,
+      unit_count: Array.isArray(p.units) ? p.units.length : (p.units ? 1 : 0),
+      total_parts: counts.get(trim(p.saj)) || 0
+    }));
+    list.sort((a, b) => {
+      const ra = a.total_parts > 0 ? 0 : 1, rb = b.total_parts > 0 ? 0 : 1;
+      if (ra !== rb) return ra - rb;
+      return str(a.saj).localeCompare(str(b.saj), undefined, { sensitivity: 'base' });
+    });
+    return ok({ projects: list });
+  }
+
+  async function routeDossier(targetSajRaw) {
+    const targetSaj = trim(decodeURIComponent(targetSajRaw));
+    const db = await readDb();
+    const proj = db.projects.find((p) => ci(trim(p.saj), targetSaj));
+    if (!proj) return notFound('Project not found');
+
+    const compById = new Map(db.components.map((c) => [str(c.id).trim(), c]));
+    const compList = [];
+    for (const pc of db.project_components) {
+      if (!ci(trim(pc.saj), targetSaj)) continue;
+      const mComp = compById.get(str(pc.component_id).trim()) || null;
+
+      const subsList = [];
+      for (const s of db.substitutes) {
+        if (!idEq(s.original_component_id, pc.component_id)) continue;
+        const sc = compById.get(str(s.substitute_component_id).trim());
+        if (sc) {
+          subsList.push({
+            sub_material_name: sc.material_name, sub_part_number: sc.oem_part_number, sub_sap_number: sc.sap_number,
+            sub_source: s.reference_source, relation_type: s.relation_type, notes: s.modification_notes
+          });
+        }
+      }
+      const firstSub = subsList[0] || null;
+
+      const mediaList = db.media
+        .filter((m) => ci(m.entity_type, 'component') && (idEq(m.entity_id, pc.component_id) || idEq(m.entity_id, pc.id)))
+        .map((m) => ({ file_name: m.file_name, file_path: m.file_path, category: m.category, caption: m.caption }));
+
+      compList.push({
+        project_component_id: pc.id, saj: pc.saj, unit_label: pc.unit_label, quantity: pc.quantity, project_notes: pc.notes,
+        component_id: mComp ? mComp.id : pc.component_id,
+        category: mComp ? mComp.category : 'Elevator Spare',
+        material_name: mComp ? mComp.material_name : 'Unknown',
+        oem_part_number: mComp ? mComp.oem_part_number : '',
+        sap_number: mComp ? mComp.sap_number : null,
+        base_price: mComp ? mComp.base_price : null,
+        currency: mComp ? mComp.currency : 'SAR',
+        specifications: mComp ? mComp.specifications : '',
+        ...compFields(mComp),
+        sub_material_name: firstSub ? firstSub.sub_material_name : '',
+        sub_part_number: firstSub ? firstSub.sub_part_number : '',
+        sub_sap_number: firstSub ? firstSub.sub_sap_number : '',
+        sub_source: firstSub ? firstSub.sub_source : '',
+        all_substitutes: subsList,
+        media: mediaList
+      });
+    }
+
+    // Project documents (PDFs / schematics)
+    const targetUpper = targetSaj.toUpperCase();
+    const docs = [];
+    for (const m of db.media) {
+      const ent = m.entity_id ? str(m.entity_id).trim().toUpperCase() : '';
+      const msaj = m.saj ? str(m.saj).trim().toUpperCase() : '';
+      const cat = str(m.category).toLowerCase();
+      let isDoc = false;
+      if (ci(m.entity_type, 'project') && (ent === targetUpper || msaj === targetUpper)) isDoc = true;
+      else if (msaj === targetUpper && (str(m.file_name).toLowerCase().endsWith('.pdf') || cat.includes('document') || cat.includes('pdf') || cat.includes('schematic'))) isDoc = true;
+      if (!isDoc) continue;
+      let size = m.file_size ? Number(m.file_size) : 0;
+      if (!size && m.file_path) {
+        try { const f = await readFileByPath(m.file_path); size = f ? f.size : 0; } catch (e) { size = 0; }
+      }
+      docs.push({
+        id: m.id, entity_type: 'project', saj: proj.saj, file_name: m.file_name, file_path: m.file_path, file_size: size,
+        unit_tag: m.unit_tag ? m.unit_tag : 'All Units Combined',
+        category: m.category ? m.category : 'As-Built PDF',
+        caption: m.caption ? m.caption : '',
+        created_at: m.created_at ? m.created_at : ''
+      });
+    }
+
+    // Unit specifications
+    const countParts = (labelClean, num) => {
+      let n = 0;
+      for (const c of compList) {
+        if (!c.unit_label) continue;
+        const cl = str(c.unit_label).trim().toLowerCase();
+        if (cl === labelClean || (num && (cl === num || cl.includes(num)))) n++;
+      }
+      return n;
+    };
+    const unitSpecs = [];
+    const units = Array.isArray(proj.units) ? proj.units : (proj.units ? [proj.units] : []);
+    for (const u of units) {
+      const lbl = str(u.unit_label).trim().toLowerCase();
+      const numM = lbl.match(/(\d+)/);
+      unitSpecs.push({
+        unit_label: u.unit_label, equipment_no: safeStr(u, 'equipment_no'), factory: safeStr(u, 'factory'),
+        spec_source: safeStr(u, 'spec_source'), elevator_type: safeStr(u, 'elevator_type'), capacity: safeStr(u, 'capacity'),
+        speed: safeStr(u, 'speed'), drive_model: safeStr(u, 'drive_model'), controller_model: safeStr(u, 'controller_model'),
+        floors: safeStr(u, 'floors'), door_type: safeStr(u, 'door_type'), notes: safeStr(u, 'notes'),
+        parts_count: countParts(lbl, numM ? numM[1] : '')
+      });
+    }
+    if (unitSpecs.length === 0) {
+      const found = new Map(); // lower -> label
+      for (const c of compList) {
+        const raw = c.unit_label ? str(c.unit_label).trim() : '';
+        const low = raw.toLowerCase();
+        if (!raw || low === 'all' || low === 'all units') continue;
+        for (const piece of raw.split(/[,/&~]/)) {
+          const cp = piece.trim();
+          if (!cp) continue;
+          const label = /^\d+$/.test(cp) ? 'Unit ' + cp : (cp.toLowerCase().startsWith('unit') ? cp : 'Unit ' + cp);
+          if (!found.has(label.toLowerCase())) found.set(label.toLowerCase(), label);
+        }
+      }
+      if (found.size === 0) found.set('unit 1', 'Unit 1');
+      const labels = [...found.values()];
+      const num = (l) => { const m = l.match(/(\d+)/); return m ? parseInt(m[1], 10) : 999; };
+      labels.sort((a, b) => num(a) - num(b));
+      for (const lbl of labels) {
+        const m = lbl.match(/(\d+)/);
+        unitSpecs.push({
+          unit_label: lbl, equipment_no: '', factory: '', spec_source: 'Auto-discovered (Pending Specs)', elevator_type: '',
+          capacity: '', speed: '', drive_model: '', controller_model: '', floors: '', door_type: '',
+          notes: 'Auto-detected from project components', parts_count: countParts(lbl.toLowerCase(), m ? m[1] : '')
+        });
+      }
+    }
+
+    return ok({
+      saj: proj.saj, project_name: proj.project_name, client_customer: proj.client_customer, region: proj.region,
+      city: proj.city, building_type: proj.building_type, remarks: proj.remarks,
+      units: unitSpecs, documents: docs, components: compList
+    });
+  }
+
+  async function routeComponents(q) {
+    const db = await readDb();
+    const qStr = trim(q.get('q')).toLowerCase();
+    const cat = trim(q.get('category'));
+    const hasSap = q.get('has_sap');
+    const qStem = stem(qStr);
+    const compById = new Map(db.components.map((c) => [str(c.id).trim(), c]));
+
+    const usagesBy = new Map();
+    db.project_components.forEach((pc) => {
+      const k = str(pc.component_id).trim();
+      if (!usagesBy.has(k)) usagesBy.set(k, []);
+      usagesBy.get(k).push('SAJ ' + str(pc.saj) + ' (' + str(pc.unit_label) + ')');
+    });
+    const subsBy = new Map();
+    db.substitutes.forEach((s) => {
+      const k = str(s.original_component_id).trim();
+      if (!subsBy.has(k)) subsBy.set(k, []);
+      subsBy.get(k).push(s);
+    });
+    const mediaCount = new Map();
+    db.media.forEach((m) => {
+      if (ci(m.entity_type, 'component')) { const k = str(m.entity_id).trim(); mediaCount.set(k, (mediaCount.get(k) || 0) + 1); }
+    });
+
+    const results = [];
+    for (const c of db.components) {
+      if (cat && cat !== 'All' && !ci(c.category, cat)) continue;
+      const sapHas = !!(c.sap_number && trim(c.sap_number) !== '');
+      if (hasSap === 'false' && sapHas) continue;
+      if (hasSap === 'true' && !sapHas) continue;
+
+      if (qStr) {
+        let match = false;
+        for (const f of ['material_name', 'oem_part_number', 'sap_number', 'category', 'assembly_dwg', 'parent_assembly_dwg', 'datasheet_code', 'model_type', 'item_no']) {
+          const sf = safeStr(c, f);
+          if (sf && sf.toLowerCase().includes(qStr)) { match = true; break; }
+        }
+        if (!match && qStem.length >= 3) {
+          for (const f of ['oem_part_number', 'assembly_dwg', 'parent_assembly_dwg']) {
+            const sf = safeStr(c, f);
+            if (sf && sf.toLowerCase().includes(qStem)) { match = true; break; }
+          }
+        }
+        if (!match) continue;
+      }
+
+      const key = str(c.id).trim();
+      const usages = usagesBy.get(key) || [];
+      const subsList = [];
+      for (const s of subsBy.get(key) || []) {
+        const sc = compById.get(str(s.substitute_component_id).trim());
+        if (sc) subsList.push({
+          sub_material_name: sc.material_name, sub_part_number: sc.oem_part_number, sub_sap_number: sc.sap_number,
+          sub_source: s.reference_source, relation_type: s.relation_type
+        });
+      }
+      const firstSub = subsList[0] || null;
+      results.push({
+        component_id: c.id, category: c.category, material_name: c.material_name, oem_part_number: c.oem_part_number,
+        sap_number: c.sap_number, base_price: c.base_price, currency: c.currency,
+        specifications: safeStr(c, 'specifications'),
+        ...compFields(c),
+        sub_material_name: firstSub ? firstSub.sub_material_name : '',
+        sub_part_number: firstSub ? firstSub.sub_part_number : '',
+        sub_sap_number: firstSub ? firstSub.sub_sap_number : '',
+        all_substitutes: subsList,
+        used_in_text: usages.join(', '),
+        saj: usages.length ? usages[0].replace(/SAJ\s*(\S+).*/i, '$1') : '',
+        unit_label: 'All',
+        media_count: mediaCount.get(key) || 0
+      });
+    }
+    return ok({ count: results.length, components: results });
+  }
+
+  async function routeComponentDetail(idStr) {
+    const id = parseInt(trim(idStr), 10);
+    if (Number.isNaN(id)) return notFound('Invalid component id');
+    const db = await readDb();
+    const c = findComponent(db, id);
+    if (!c) return notFound('Component not found');
+    const media = db.media.filter((m) => ci(m.entity_type, 'component') && idEq(m.entity_id, id));
+    const subs = [];
+    for (const s of db.substitutes) {
+      if (!idEq(s.original_component_id, id)) continue;
+      const sc = findComponent(db, s.substitute_component_id);
+      if (sc) subs.push({
+        sub_id: sc.id, material_name: sc.material_name, oem_part_number: sc.oem_part_number, sap_number: sc.sap_number,
+        reference_source: s.reference_source, relation_type: s.relation_type, notes: s.modification_notes
+      });
+    }
+    return ok({
+      id: c.id, category: c.category, material_name: c.material_name, oem_part_number: c.oem_part_number,
+      sap_number: c.sap_number, base_price: c.base_price, currency: c.currency, specifications: c.specifications,
+      ...compFields(c), media, substitutes: subs
+    });
+  }
+
+  async function routeSaveProjectComponent(p) {
+    return withLock(async () => {
+      const db = await readDb();
+
+      // "Assign SAP" from the table only sends component_id + sap_number: update that part in place.
+      if (truthy(p.component_id) && !truthy(p.material_name) && !truthy(p.oem_part_number)) {
+        const c = findComponent(db, p.component_id);
+        if (!c) return notFound('Component not found');
+        if (truthy(p.sap_number)) c.sap_number = trim(p.sap_number);
+        await writeDb(db);
+        return ok({ status: 'ok', message: 'Saved successfully', component_id: c.id, project_component_id: null });
+      }
+
+      const cleanSaj = truthy(p.saj) ? cleanSajKey(p.saj) : 'GENERAL';
+      const unitLabel = truthy(p.unit_label) ? p.unit_label : 'All';
+      const matName = truthy(p.material_name) ? trim(p.material_name) : '';
+      const partNo = truthy(p.oem_part_number) ? trim(p.oem_part_number) : '';
+      const sapNo = truthy(p.sap_number) ? trim(p.sap_number) : '';
+      const category = truthy(p.category) ? p.category : 'Elevator Spare';
+
+      let existing = null;
+      for (const c of db.components) {
+        if (sapNo && ci(c.sap_number, sapNo)) { existing = c; break; }
+        if (partNo && ci(c.oem_part_number, partNo)) { existing = c; break; }
+        if (matName && ci(c.material_name, matName) && ci(c.oem_part_number, partNo)) { existing = c; break; }
+      }
+
+      let compId;
+      if (existing) {
+        compId = existing.id;
+        if (sapNo && !existing.sap_number) existing.sap_number = sapNo;
+      } else {
+        compId = maxId(db.components) + 1;
+        db.components.push({
+          id: compId, category, material_name: matName, oem_part_number: partNo, sap_number: sapNo,
+          base_price: p.base_price === undefined ? null : p.base_price, currency: 'SAR',
+          specifications: p.notes === undefined ? null : p.notes
+        });
+      }
+
+      let qty = 1;
+      if (truthy(p.quantity)) { const n = Math.round(Number(p.quantity)); qty = Number.isFinite(n) ? n : 1; }
+      const pcId = maxId(db.project_components) + 1;
+      db.project_components.push({
+        id: pcId, saj: cleanSaj, unit_label: unitLabel, component_id: compId, quantity: qty,
+        notes: p.notes === undefined ? null : p.notes
+      });
+
+      const addSub = (sMat, sPart, sSap, price, notes, relType, source, defaultSpec) => {
+        const subId = maxId(db.components) + 1;
+        db.components.push({
+          id: subId, category, material_name: sMat || (matName + ' (SUB)'), oem_part_number: sPart, sap_number: sSap,
+          base_price: price === undefined ? null : price, currency: 'SAR', specifications: notes ? str(notes) : defaultSpec
+        });
+        db.substitutes.push({
+          original_component_id: compId, substitute_component_id: subId,
+          relation_type: relType, reference_source: source, modification_notes: notes ? str(notes) : ''
+        });
+      };
+
+      if (Array.isArray(p.substitutes) && p.substitutes.length) {
+        for (const s of p.substitutes) {
+          const sMat = truthy(s.sub_material_name) ? trim(s.sub_material_name) : '';
+          const sPart = truthy(s.sub_part_number) ? trim(s.sub_part_number) : '';
+          const sSap = truthy(s.sub_sap_number) ? trim(s.sub_sap_number) : '';
+          if (sMat || sPart || sSap) {
+            addSub(sMat, sPart, sSap, s.sub_price, s.notes,
+              truthy(s.relation_type) ? str(s.relation_type) : 'Approved Equivalent',
+              truthy(s.sub_source) ? str(s.sub_source) : 'SPARQS / Standard', 'Substitute for ' + matName);
+          }
+        }
+      } else if (truthy(p.sub_material_name) || truthy(p.sub_part_number) || truthy(p.sub_sap_number)) {
+        addSub(truthy(p.sub_material_name) ? str(p.sub_material_name) : '', truthy(p.sub_part_number) ? str(p.sub_part_number) : '',
+          truthy(p.sub_sap_number) ? str(p.sub_sap_number) : '', p.sub_price, null,
+          'Approved Equivalent', truthy(p.sub_source) ? str(p.sub_source) : 'SPARQS / Standard', 'Substitute for ' + matName);
+      }
+
+      await writeDb(db);
+      return ok({ status: 'ok', message: 'Saved successfully', component_id: compId, project_component_id: pcId });
+    });
+  }
+
+  async function routeDeleteProjectComponent(idStr) {
+    const target = parseInt(trim(idStr), 10);
+    return withLock(async () => {
+      const db = await readDb();
+      db.project_components = db.project_components.filter((pc) => !idEq(pc.id, target));
+      await writeDb(db);
+      return ok({ status: 'ok', message: 'Deleted' });
+    });
+  }
+
+  async function routeSaveProject(p) {
+    return withLock(async () => {
+      const db = await readDb();
+      const cleanSaj = cleanSajKey(p.saj);
+      const pName = truthy(p.project_name) ? p.project_name : 'Project ' + cleanSaj;
+      const found = db.projects.find((x) => ci(x.saj, cleanSaj));
+      if (found) {
+        found.project_name = pName;
+        found.client_customer = p.client_customer === undefined ? null : p.client_customer;
+        found.city = p.city === undefined ? null : p.city;
+        found.remarks = p.remarks === undefined ? null : p.remarks;
+      } else {
+        db.projects.push({
+          saj: cleanSaj, project_name: pName, client_customer: p.client_customer === undefined ? null : p.client_customer,
+          city: p.city === undefined ? null : p.city, remarks: p.remarks === undefined ? null : p.remarks
+        });
+      }
+      await writeDb(db);
+      return ok({ status: 'ok', saj: cleanSaj });
+    });
+  }
+
+  async function routeSaveUnits(p) {
+    return withLock(async () => {
+      const db = await readDb();
+      const cleanSaj = truthy(p.saj) ? cleanSajKey(p.saj) : '';
+      const proj = db.projects.find((x) => trim(x.saj).toUpperCase() === cleanSaj);
+      if (!proj) return notFound('Project not found');
+      if (!Array.isArray(proj.units)) proj.units = proj.units ? [proj.units] : [];
+      if (truthy(p.unit_label)) {
+        const lbl = trim(p.unit_label);
+        const u = proj.units.find((x) => trim(x.unit_label).toLowerCase() === lbl.toLowerCase());
+        const t = (k) => trim(p[k]);
+        if (u) {
+          ['elevator_type', 'capacity', 'speed', 'drive_model', 'controller_model', 'floors', 'door_type'].forEach((k) => { if (truthy(p[k])) u[k] = t(k); });
+          if (p.notes !== null && p.notes !== undefined) u.notes = t('notes');
+        } else {
+          proj.units.push({
+            unit_label: lbl,
+            elevator_type: truthy(p.elevator_type) ? t('elevator_type') : 'Passenger Elevator (Traction)',
+            capacity: truthy(p.capacity) ? t('capacity') : '1000 kg (13 Pers)',
+            speed: truthy(p.speed) ? t('speed') : '1.75 m/s',
+            drive_model: truthy(p.drive_model) ? t('drive_model') : '',
+            controller_model: truthy(p.controller_model) ? t('controller_model') : '',
+            floors: truthy(p.floors) ? t('floors') : '',
+            door_type: truthy(p.door_type) ? t('door_type') : '',
+            notes: truthy(p.notes) ? t('notes') : ''
+          });
+        }
+      } else if (truthy(p.units)) {
+        proj.units = p.units;
+      }
+      await writeDb(db);
+      return ok({ status: 'ok', message: 'Unit specifications saved successfully' });
+    });
+  }
+
+  function dataUrlToBytes(dataUrl) {
+    const comma = dataUrl.indexOf(',');
+    const head = dataUrl.slice(0, comma);
+    const bin = atob(dataUrl.slice(comma + 1));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const m = head.match(/^data:([^;,]+)/i);
+    return { bytes, mime: m ? m[1] : '' };
+  }
+
+  async function routeUpload(p) {
+    const dataUrl = str(p.dataUrl);
+    if (!dataUrl.startsWith('data:')) return ok({ status: 'error', message: 'Invalid upload data' }, 400);
+    return withLock(async () => {
+      const fileName = truthy(p.file_name) ? str(p.file_name) : 'document.pdf';
+      const entityType = truthy(p.entity_type) ? p.entity_type : 'component';
+      const cleanSaj = truthy(p.saj) ? cleanSajKey(p.saj) : '';
+      const unitTag = truthy(p.unit_tag) ? p.unit_tag : 'All Units Combined';
+      const isPdf = fileName.toLowerCase().endsWith('.pdf');
+      const category = truthy(p.category) ? p.category : (isPdf ? 'As-Built PDF' : 'Photo');
+      const caption = truthy(p.caption) ? p.caption : '';
+      const asProject = entityType === 'project' || !!cleanSaj;
+
+      const { bytes, mime } = dataUrlToBytes(dataUrl);
+      const ticks = (BigInt(Date.now()) * 10000n + 621355968000000000n).toString();
+      const prefix = asProject ? 'doc_saj_' + cleanSaj + '_' : 'att_comp_' + str(p.entity_id) + '_';
+      const safeName = prefix + ticks + '_' + fileName.replace(/[^a-zA-Z0-9_\-.]/g, '_');
+      const fh = await S.mediaDir.getFileHandle(safeName, { create: true });
+      const w = await fh.createWritable();
+      await w.write(bytes);
+      await w.close();
+
+      const db = await readDb();
+      const entry = {
+        id: maxId(db.media) + 1,
+        entity_type: asProject ? 'project' : 'component',
+        entity_id: asProject ? cleanSaj : parseInt(p.entity_id, 10),
+        saj: cleanSaj ? cleanSaj : null,
+        unit_tag: unitTag, category, file_name: fileName, file_path: 'media/' + safeName, file_size: bytes.length,
+        mime_type: isPdf ? 'application/pdf' : (/^image\//i.test(mime) ? mime : 'image/png'),
+        caption, created_at: localStamp()
+      };
+      db.media.push(entry);
+      await writeDb(db);
+      return ok({ status: 'ok', message: 'Uploaded', media_id: entry.id, file_path: entry.file_path, file_name: entry.file_name, file_size: entry.file_size });
+    });
+  }
+
+  async function routeDeleteMedia(idStr) {
+    const target = parseInt(trim(idStr), 10);
+    return withLock(async () => {
+      const db = await readDb();
+      let deletedPath = null;
+      db.media = db.media.filter((m) => {
+        if (idEq(m.id, target)) { deletedPath = m.file_path; return false; }
+        return true;
+      });
+      await writeDb(db);
+      if (deletedPath) {
+        try {
+          const loc = await resolveParent(deletedPath, false);
+          if (loc) await loc.dir.removeEntry(loc.name);
+          const cached = S.blobCache.get(deletedPath);
+          if (cached) { URL.revokeObjectURL(cached); S.blobCache.delete(deletedPath); }
+        } catch (e) { /* file already gone */ }
+      }
+      return ok({ status: 'ok', message: 'Deleted' });
+    });
+  }
+
+  async function routeDatasheets(q) {
+    const db = await readDb();
+    const qStr = trim(q.get('q')).toLowerCase();
+    const qStem = stem(qStr);
+    const has = (list, fn) => (Array.isArray(list) ? list : (list === null || list === undefined ? [] : [list])).some(fn);
+    const out = [];
+    for (const ds of db.datasheets) {
+      if (qStr) {
+        let m = ['doc_code', 'title', 'factory'].some((f) => { const v = safeStr(ds, f); return v && v.toLowerCase().includes(qStr); });
+        const dwgHit = (x) => { const l = str(x).toLowerCase(); return l.includes(qStr) || (qStem.length >= 3 && l.includes(qStem)); };
+        if (!m) m = has(ds.assembly_dwgs, dwgHit);
+        if (!m) m = has(ds.dwg_stems, dwgHit);
+        if (!m) m = has(ds.model_types, (x) => str(x).toLowerCase().includes(qStr));
+        if (!m) m = has(ds.item_nos, (x) => str(x).toLowerCase().includes(qStr));
+        if (!m) continue;
+      }
+      out.push(ds);
+    }
+    return ok({ count: out.length, datasheets: out });
+  }
+
+  async function handleApi(method, apiPath, query, body) {
+    await readyPromise;
+    const p = apiPath.replace(/\/+$/, '');
+    if (p === '/api/heartbeat' || p === '/api/disconnect' || p === '/api/client-disconnect') return ok({ status: 'ok' });
+    if (p === '/api/status') return routeStatus();
+    if (p === '/api/projects' && method === 'GET') return routeProjectsList();
+    if (p === '/api/projects' && method === 'POST') return routeSaveProject(body || {});
+    if (p === '/api/projects/units' && method === 'POST') return routeSaveUnits(body || {});
+    if (/^\/api\/projects\/.+\/units$/.test(p) && method === 'POST') {
+      const b = body || {};
+      if (!truthy(b.saj)) b.saj = decodeURIComponent(p.split('/')[3]);
+      return routeSaveUnits(b);
+    }
+    if (p.startsWith('/api/projects/') && method === 'GET') return routeDossier(p.slice('/api/projects/'.length));
+    if (p === '/api/components' && method === 'GET') return routeComponents(query);
+    if (p.startsWith('/api/components/') && method === 'GET') return routeComponentDetail(p.slice('/api/components/'.length));
+    if (p === '/api/project-components' && method === 'POST') return routeSaveProjectComponent(body || {});
+    if (p.startsWith('/api/project-components/delete/') && method === 'POST') return routeDeleteProjectComponent(p.slice('/api/project-components/delete/'.length));
+    if (p === '/api/media/upload' && method === 'POST') return routeUpload(body || {});
+    if (p.startsWith('/api/media/delete/') && method === 'POST') return routeDeleteMedia(p.slice('/api/media/delete/'.length));
+    if (p === '/api/datasheets' && method === 'GET') return routeDatasheets(query);
+    return notFound('Unknown API route');
+  }
+
+  // ---------------------------------------------------------- fetch override
+  if (NATIVE_FETCH) {
+    global.fetch = async function (input, init) {
+      let reqUrl = typeof input === 'string' ? input : (input && input.url) || String(input);
+      let u = null;
+      try { u = new URL(reqUrl, global.location.href); } catch (e) { u = null; }
+      const idx = u ? u.pathname.indexOf('/api/') : -1;
+      if (u && idx !== -1 && u.protocol === global.location.protocol && u.host === global.location.host) {
+        const method = ((init && init.method) || (typeof input !== 'string' && input && input.method) || 'GET').toUpperCase();
+        let body = null;
+        const rawBody = init && init.body !== undefined ? init.body : null;
+        if (typeof rawBody === 'string' && rawBody.length) { try { body = JSON.parse(rawBody); } catch (e) { body = null; } }
+        let result;
+        try {
+          result = await handleApi(method, u.pathname.slice(idx), u.searchParams, body);
+        } catch (e) {
+          console.error('UDH backend error', e);
+          result = { status: 500, json: { status: 'error', message: String((e && e.message) || e) } };
+        }
+        return new Response(JSON.stringify(result.json), { status: result.status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+      }
+      return NATIVE_FETCH(input, init);
+    };
+  }
+
+  // -------------------------------------------------------------- public API
+  global.UDH = Object.assign(global.UDH || {}, {
+    ready: readyPromise,
+    state: S,
+    pickFolder,
+    readDb, writeDb, withLock,
+    blobUrlFor,
+    _handleApi: handleApi
+  });
+
+  startMediaObserver();
+  init();
+})(window);

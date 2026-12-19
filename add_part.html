@@ -1,0 +1,1720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <script>
+    /* Immediate Anti-FOUC Theme Preloader */
+    (function() {
+      try {
+        var saved = localStorage.getItem('udh_theme');
+        var isDark = (saved === 'theme-dark');
+        var theme = isDark ? 'theme-dark' : 'theme-light';
+        document.documentElement.className = theme;
+        document.documentElement.style.backgroundColor = isDark ? '#0f172a' : '#f4f6f8';
+        document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+      } catch (e) {}
+    })();
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Add Part to SAJ — Ultimate Database Hunter</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,300;0,400;0,500;0,700;1,400&family=Roboto+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="static/udh_backend.js"></script>
+  <link rel="stylesheet" href="static/style.css?v=15">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚙️</text></svg>">
+  <style>
+    /* Dedicated Page Styling for Add Part */
+    .add-part-page {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--bg-page);
+    }
+
+    /* Top Sticky Header */
+    .standalone-header {
+      background-color: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .header-content {
+      max-width: 1300px;
+      margin: 0 auto;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .header-left-group {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-size: 13.5px;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.2s ease;
+    }
+
+    .back-btn:hover {
+      background-color: var(--primary-light);
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .page-title-badge {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .page-main-title {
+      font-size: 17px;
+      font-weight: 500;
+      letter-spacing: -0.01em;
+      color: var(--text-heading);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .page-sub-title {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .header-right-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    /* Project Dossier Context Banner */
+    .project-context-ribbon {
+      background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+      color: #ffffff;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      padding: 18px 24px;
+    }
+
+    body.theme-light .project-context-ribbon {
+      background: linear-gradient(135deg, #1e3a8a 0%, #1e293b 100%);
+    }
+
+    .project-ribbon-inner {
+      max-width: 1300px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .ribbon-saj-badge {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .saj-pill-lg {
+      background: #facc15;
+      color: #713f12;
+      font-size: 18px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      padding: 6px 14px;
+      border-radius: 8px;
+      letter-spacing: 0.5px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.15);
+    }
+
+    .project-headline {
+      font-size: 19px;
+      font-weight: 600;
+      margin: 0;
+      color: #ffffff;
+      letter-spacing: -0.01em;
+    }
+
+    .project-subheadline {
+      font-size: 13px;
+      color: #94a3b8;
+      margin-top: 4px;
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .project-selector-wrapper {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.1);
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .project-selector-wrapper select {
+      background: #0f172a;
+      color: #ffffff;
+      border: 1px solid #334155;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 13px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    /* Main Grid Layout */
+    .form-container {
+      max-width: 1300px;
+      margin: 24px auto 100px auto;
+      padding: 0 24px;
+      width: 100%;
+    }
+
+    .cards-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+    }
+
+    @media (max-width: 992px) {
+      .cards-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .form-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      position: relative;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .form-card:hover {
+      box-shadow: var(--shadow-md);
+      border-color: #cbd5e1;
+    }
+
+    body.theme-dark .form-card:hover {
+      border-color: #3b4d6e;
+    }
+
+    .card-header-styled {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .card-title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .card-icon-badge {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      background-color: var(--primary-light);
+      color: var(--primary);
+      flex-shrink: 0;
+    }
+
+    .card-header-styled h3 {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-main);
+      margin: 0;
+    }
+
+    .card-header-styled p {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .full-width-card {
+      grid-column: 1 / -1;
+    }
+
+    /* Form Fields Styling */
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 640px) {
+      .field-row {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .form-control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .form-control-group label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .label-hint {
+      font-size: 11px;
+      font-weight: normal;
+      color: var(--text-muted);
+    }
+
+    .form-control-group input[type="text"],
+    .form-control-group input[type="number"],
+    .form-control-group select,
+    .form-control-group textarea {
+      width: 100%;
+      padding: 10px 14px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-size: 14px;
+      font-family: inherit;
+      transition: all 0.2s ease;
+    }
+
+    .form-control-group input:focus,
+    .form-control-group select:focus,
+    .form-control-group textarea:focus {
+      outline: none;
+      border-color: var(--border-focus);
+      background-color: var(--bg-card);
+      box-shadow: 0 0 0 3px rgba(37,99,235,0.15);
+    }
+
+    .input-highlight {
+      font-size: 15px !important;
+      font-weight: 600;
+    }
+
+    .locked-input-wrapper {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .locked-input-wrapper input {
+      background-color: var(--badge-bg) !important;
+      cursor: not-allowed;
+      padding-right: 36px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+
+    .lock-icon-indicator {
+      position: absolute;
+      right: 12px;
+      font-size: 14px;
+      color: var(--text-muted);
+    }
+
+    /* Substitute Dynamic Items */
+    .substitutes-list-wrapper {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .substitute-item-card {
+      background: var(--bg-page);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--success);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      position: relative;
+    }
+
+    .sub-item-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px dashed var(--border);
+      padding-bottom: 8px;
+    }
+
+    .sub-item-number {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--success);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .sub-remove-btn {
+      background: none;
+      border: 1px solid var(--danger-bg);
+      color: var(--danger);
+      background-color: var(--danger-bg);
+      padding: 4px 10px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .sub-remove-btn:hover {
+      background-color: var(--danger);
+      color: #ffffff;
+    }
+
+    .sub-empty-state {
+      padding: 24px;
+      text-align: center;
+      border: 2px dashed var(--border);
+      border-radius: var(--radius-md);
+      color: var(--text-muted);
+      font-size: 13.5px;
+    }
+
+    /* Drag & Drop Upload Zone */
+    .dropzone-container {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius-md);
+      padding: 28px 20px;
+      text-align: center;
+      background-color: var(--bg-page);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      position: relative;
+    }
+
+    .dropzone-container:hover,
+    .dropzone-container.dragover {
+      border-color: var(--primary);
+      background-color: var(--primary-light);
+    }
+
+    .dropzone-icon {
+      font-size: 40px;
+      margin-bottom: 8px;
+    }
+
+    .dropzone-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .dropzone-hint {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .dropzone-paste-tip {
+      display: inline-block;
+      margin-top: 8px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 11.5px;
+      color: var(--text-main);
+      font-weight: 600;
+    }
+
+    /* Staged Media Previews */
+    .staged-media-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 16px;
+      margin-top: 16px;
+    }
+
+    .staged-item-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .staged-thumb-wrapper {
+      height: 140px;
+      background-color: #000000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .staged-thumb-wrapper img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      cursor: pointer;
+    }
+
+    .staged-item-info {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+
+    .staged-file-meta {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .staged-item-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 4px;
+    }
+
+    /* Sticky Bottom Action Bar */
+    .sticky-bottom-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background-color: var(--bg-card);
+      border-top: 1px solid var(--border);
+      box-shadow: 0 -4px 12px rgba(0,0,0,0.08);
+      padding: 14px 24px;
+      z-index: 90;
+    }
+
+    .bottom-bar-inner {
+      max-width: 1300px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .bottom-status-text {
+      font-size: 13.5px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .bottom-actions-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .btn-lg {
+      padding: 11px 24px;
+      font-size: 15px;
+      font-weight: 700;
+      border-radius: var(--radius-sm);
+    }
+
+    /* Success Modal */
+    .success-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.7);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+      padding: 16px;
+    }
+
+    .success-modal-backdrop.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .success-modal-box {
+      background-color: var(--bg-card);
+      border-radius: var(--radius-lg);
+      max-width: 520px;
+      width: 100%;
+      padding: 32px 28px;
+      text-align: center;
+      box-shadow: var(--shadow-lg);
+      border: 1px solid var(--border);
+      transform: scale(0.95);
+      transition: transform 0.25s ease;
+    }
+
+    .success-modal-backdrop.show .success-modal-box {
+      transform: scale(1);
+    }
+
+    .success-icon-badge {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      background-color: var(--success-bg);
+      color: var(--success);
+      font-size: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 16px auto;
+    }
+
+    .success-modal-box h2 {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--text-main);
+      margin-bottom: 8px;
+    }
+
+    .success-modal-box p {
+      font-size: 13.5px;
+      color: var(--text-muted);
+      margin-bottom: 20px;
+    }
+
+    .success-summary-box {
+      background: var(--bg-page);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px 18px;
+      text-align: left;
+      margin-bottom: 24px;
+      font-size: 13px;
+    }
+
+    .success-summary-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 4px 0;
+      border-bottom: 1px dashed var(--border);
+    }
+
+    .success-summary-row:last-child {
+      border-bottom: none;
+    }
+
+    .success-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* Lightbox Modal */
+    .lightbox-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.85);
+      z-index: 2000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .lightbox-backdrop.show {
+      display: flex;
+    }
+
+    .lightbox-content {
+      position: relative;
+      max-width: 90vw;
+      max-height: 90vh;
+      text-align: center;
+    }
+
+    .lightbox-content img {
+      max-width: 90vw;
+      max-height: 80vh;
+      object-fit: contain;
+      border-radius: 8px;
+    }
+
+    .lightbox-close-btn {
+      position: absolute;
+      top: -40px;
+      right: 0;
+      background: none;
+      border: none;
+      color: #fff;
+      font-size: 28px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="add-part-page">
+  <script>
+    (function() {
+      try {
+        var saved = localStorage.getItem('udh_theme');
+        var theme = (saved === 'theme-dark') ? 'theme-dark' : 'theme-light';
+        document.body.className = theme + ' add-part-page';
+      } catch (e) {}
+    })();
+  </script>
+
+  <!-- Top App Navigation Bar -->
+  <header class="standalone-header">
+    <div class="header-content">
+      <div class="header-left-group">
+        <a href="index.html" id="backToDossierTopBtn" class="back-btn" title="Return to SAJ Project Dossier">
+          ← Back to Dossier
+        </a>
+        <a href="project_overview.html" id="goToOverviewTopBtn" class="back-btn" title="Open Project Overview & As-Built Documents">
+          📑 Overview & As-Built
+        </a>
+        <div class="page-title-badge">
+          <div class="page-main-title">
+            <span>⚡ ULTIMATE DATABASE HUNTER</span>
+          </div>
+          <span class="page-sub-title">Engineering Spare Part Registration</span>
+        </div>
+      </div>
+
+      <div class="header-right-group">
+        <button id="themeToggleBtn" class="btn btn-icon" title="Toggle Dark/Light Mode">🌙</button>
+        <button type="button" id="headerCloseBtn" class="btn btn-secondary btn-sm">Close Tab</button>
+        <button type="button" id="headerSaveBtn" class="btn btn-primary btn-sm">💾 Save Part</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Project Dossier Context Ribbon -->
+  <section class="project-context-ribbon">
+    <div class="project-ribbon-inner">
+      <div class="ribbon-saj-badge">
+        <span class="saj-pill-lg" id="bannerSajBadge">SAJ -</span>
+        <div>
+          <h2 class="project-headline" id="bannerProjectTitle">Loading Project Information...</h2>
+          <div class="project-subheadline" id="bannerProjectMeta">
+            <span>Fetching project details from database...</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="project-selector-wrapper">
+        <label for="changeSajSelect" style="font-size:12px;font-weight:600;color:#cbd5e1;">Switch SAJ:</label>
+        <select id="changeSajSelect">
+          <option value="">Select Target Project...</option>
+        </select>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Form Content -->
+  <main class="form-container">
+    <form id="addPartForm">
+      <div class="cards-grid">
+
+        <!-- CARD 1: Core Part Identification -->
+        <div class="form-card">
+          <div class="card-header-styled">
+            <div class="card-title-group">
+              <div class="card-icon-badge">⚙️</div>
+              <div>
+                <h3>Card 1: Core Part Identification</h3>
+                <p>Material name, OEM part reference, SAP ERP code & subsystem</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-control-group">
+            <label for="materialNameInput">
+              <span>Material / Description Name <span style="color:var(--danger)">*</span></span>
+              <span class="label-hint">Standardized engineering title</span>
+            </label>
+            <input type="text" id="materialNameInput" class="input-highlight" required 
+                   placeholder="e.g. DOOR HANGER ROLLER, TRACTION MOTOR PML-25B, GATE SWITCH" autocomplete="off" autofocus>
+          </div>
+
+          <div class="field-row">
+            <div class="form-control-group">
+              <label for="oemPartNoInput">
+                <span>OEM / Manufacturer Part #</span>
+                <span class="label-hint">Stamped or catalog #</span>
+              </label>
+              <input type="text" id="oemPartNoInput" placeholder="e.g. EX-1001, YA043A505, S-1544-08" autocomplete="off">
+            </div>
+
+            <div class="form-control-group">
+              <label for="sapNumberInput">
+                <span>SAP Material # (ERP Code)</span>
+                <span class="label-hint">7-digit SAP number</span>
+              </label>
+              <input type="text" id="sapNumberInput" placeholder="e.g. 4000101 (Leave blank if missing)" autocomplete="off">
+            </div>
+          </div>
+
+          <div class="form-control-group">
+            <label for="categorySelect">
+              <span>Subsystem / Category</span>
+              <span class="label-hint">Technical classification</span>
+            </label>
+            <select id="categorySelect">
+              <option value="Door System">Door System</option>
+              <option value="Traction & Machine">Traction & Machine</option>
+              <option value="Brake System">Brake System</option>
+              <option value="Drive & Inverter">Drive & Inverter</option>
+              <option value="Controller & Electronics">Controller & Electronics</option>
+              <option value="Car & Cabin">Car & Cabin</option>
+              <option value="Shaft & Hoistway">Shaft & Hoistway</option>
+              <option value="Safety & Governor">Safety & Governor</option>
+              <option value="Pit Equipment">Pit Equipment</option>
+              <option value="Escalator Specific">Escalator Specific</option>
+              <option value="Elevator Spare" selected>Other Elevator Spare</option>
+            </select>
+          </div>
+
+          <div class="form-control-group">
+            <label for="specificationsInput">
+              <span>Technical Specifications & Dimensions</span>
+              <span class="label-hint">Ratings, power, dimensions, bearings</span>
+            </label>
+            <textarea id="specificationsInput" rows="3" 
+                      placeholder="e.g. Rated 20kW, 6204 bearing, 220V solenoid, 8mm steel core..."></textarea>
+          </div>
+        </div>
+
+        <!-- CARD 2: SAJ Project Assignment -->
+        <div class="form-card">
+          <div class="card-header-styled">
+            <div class="card-title-group">
+              <div class="card-icon-badge">🏢</div>
+              <div>
+                <h3>Card 2: SAJ Project Assignment</h3>
+                <p>Assign this component to an active SAJ contract and elevator unit</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="form-control-group">
+              <label for="sajDisplayInput">
+                <span>Assigned SAJ Contract # <span style="color:var(--danger)">*</span></span>
+                <span class="label-hint">Target project</span>
+              </label>
+              <div class="locked-input-wrapper">
+                <input type="text" id="sajDisplayInput" required readonly>
+                <span class="lock-icon-indicator" title="Project locked from URL">🔒</span>
+              </div>
+            </div>
+
+            <div class="form-control-group">
+              <label for="unitInput">
+                <span>Unit / Car (ELE# / ESC#)</span>
+                <span class="label-hint">Car number or All</span>
+              </label>
+              <input type="text" id="unitInput" list="projectUnitsDatalist" placeholder="e.g. 1, 2, 1~4, or All" value="All">
+              <datalist id="projectUnitsDatalist">
+                <option value="All">All Units</option>
+                <option value="1">Unit 1</option>
+                <option value="2">Unit 2</option>
+              </datalist>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="form-control-group">
+              <label for="quantityInput">
+                <span>Quantity Required</span>
+                <span class="label-hint">Number of units</span>
+              </label>
+              <input type="number" id="quantityInput" min="1" step="1" value="1" required>
+            </div>
+
+            <div class="form-control-group">
+              <label for="basePriceInput">
+                <span>Unit Price (SAR)</span>
+                <span class="label-hint">Quoted / Base cost</span>
+              </label>
+              <input type="number" id="basePriceInput" step="0.01" min="0" placeholder="e.g. 1250.00">
+            </div>
+          </div>
+
+          <div class="form-control-group">
+            <label for="projectRemarksInput">
+              <span>Project Installation Remarks & Field Notes</span>
+              <span class="label-hint">Why this part is needed</span>
+            </label>
+            <textarea id="projectRemarksInput" rows="4" 
+                      placeholder="e.g. Replaced during annual PM overhaul. Required bracket modification on Car 1 top..."></textarea>
+          </div>
+        </div>
+
+        <!-- CARD 3: Approved Substitutes & Equivalents (Full Width) -->
+        <div class="form-card full-width-card">
+          <div class="card-header-styled">
+            <div class="card-title-group">
+              <div class="card-icon-badge" style="background-color:var(--success-bg);color:var(--success);">🔄</div>
+              <div>
+                <h3>Card 3: Approved Substitutes, Replacements & Supersession</h3>
+                <p>Register alternative parts, SPARQS engineering replacements, or interchangeable codes</p>
+              </div>
+            </div>
+            <button type="button" id="addSubstituteBtn" class="btn btn-secondary btn-sm">
+              ➕ Add Substitute Option
+            </button>
+          </div>
+
+          <div id="substitutesContainer" class="substitutes-list-wrapper">
+            <!-- Dynamically populated or empty state -->
+            <div class="sub-empty-state" id="subEmptyPlaceholder">
+              <div>🔄 <strong>No substitute parts configured yet.</strong></div>
+              <div style="margin-top:6px;">If this component has an approved equivalent or SPARQS bulletin replacement, click "➕ Add Substitute Option" above.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CARD 4: Photos, Nameplate & Documentation (Full Width) -->
+        <div class="form-card full-width-card">
+          <div class="card-header-styled">
+            <div class="card-title-group">
+              <div class="card-icon-badge" style="background-color:#fef3c7;color:#d97706;">📷</div>
+              <div>
+                <h3>Card 4: Photos, Nameplate & Technical Documentation</h3>
+                <p>Attach nameplate photos, field condition pictures, or technical spec plates</p>
+              </div>
+            </div>
+            <span class="badge badge-category" id="stagedPhotoCountBadge">0 photos staged</span>
+          </div>
+
+          <!-- Drag and Drop Zone -->
+          <div class="dropzone-container" id="dropzoneBox">
+            <input type="file" id="fileInputElem" multiple accept="image/*" style="display:none;">
+            <div class="dropzone-icon">📷</div>
+            <div class="dropzone-title">Click to browse or drag & drop photos here</div>
+            <div class="dropzone-hint">Supports PNG, JPG, JPEG, SVG up to 10MB each</div>
+            <div>
+              <span class="dropzone-paste-tip">💡 Fast Workflow: Press <strong>Ctrl+V</strong> anywhere on this page to paste screenshots!</span>
+            </div>
+          </div>
+
+          <!-- Previews of Staged Files -->
+          <div class="staged-media-grid" id="stagedMediaGrid"></div>
+        </div>
+
+      </div>
+    </form>
+  </main>
+
+  <!-- Sticky Bottom Action Bar -->
+  <footer class="sticky-bottom-bar">
+    <div class="bottom-bar-inner">
+      <div class="bottom-status-text">
+        <span class="status-dot online"></span>
+        <span id="bottomStatusLabel">Ready to add component to SAJ project</span>
+      </div>
+
+      <div class="bottom-actions-group">
+        <button type="button" id="bottomCancelBtn" class="btn btn-secondary">
+          Cancel & Close
+        </button>
+        <button type="button" id="saveAndAddAnotherBtn" class="btn btn-secondary">
+          💾 Save & Add Another
+        </button>
+        <button type="button" id="bottomSaveBtn" class="btn btn-primary btn-lg">
+          💾 Save Part to SAJ
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- SUCCESS MODAL -->
+  <div class="success-modal-backdrop" id="successModal">
+    <div class="success-modal-box">
+      <div class="success-icon-badge">✓</div>
+      <h2>Part Successfully Registered!</h2>
+      <p id="successModalSubtext">Component has been safely committed to the central database and linked to the active SAJ.</p>
+
+      <div class="success-summary-box" id="successSummaryBox">
+        <div class="success-summary-row">
+          <span class="text-muted">Target SAJ:</span>
+          <strong id="sumSaj">-</strong>
+        </div>
+        <div class="success-summary-row">
+          <span class="text-muted">Component Name:</span>
+          <strong id="sumName">-</strong>
+        </div>
+        <div class="success-summary-row">
+          <span class="text-muted">OEM Part #:</span>
+          <strong id="sumPart">-</strong>
+        </div>
+        <div class="success-summary-row">
+          <span class="text-muted">SAP Material #:</span>
+          <strong id="sumSap">-</strong>
+        </div>
+        <div class="success-summary-row">
+          <span class="text-muted">Unit / Car:</span>
+          <strong id="sumUnit">-</strong>
+        </div>
+        <div class="success-summary-row">
+          <span class="text-muted">Photos Attached:</span>
+          <strong id="sumPhotos">0</strong>
+        </div>
+      </div>
+
+      <div class="success-actions">
+        <button type="button" id="modalAddAnotherBtn" class="btn btn-primary">
+          ➕ Add Another Part to this SAJ
+        </button>
+        <button type="button" id="modalBackToDossierBtn" class="btn btn-secondary">
+          📂 Return to SAJ Dossier
+        </button>
+        <button type="button" id="modalCloseTabBtn" class="btn btn-secondary">
+          ✕ Close Tab
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LIGHTBOX MODAL -->
+  <div class="lightbox-backdrop" id="lightboxModal">
+    <div class="lightbox-content">
+      <button class="lightbox-close-btn" id="closeLightboxBtn">✕</button>
+      <img id="lightboxImg" src="" alt="Preview">
+      <div id="lightboxCaption" style="color:#fff;margin-top:10px;font-size:14px;"></div>
+    </div>
+  </div>
+
+  <!-- Application Logic for Add Part Page -->
+  <script>
+    // State management for Add Part page
+    const pageState = {
+      currentSaj: null,
+      currentProject: null,
+      allProjects: [],
+      stagedMedia: [], // Array of { dataUrl, file_name, file_size, category, caption }
+      substituteCount: 0
+    };
+
+    // --- Initialization ---
+    document.addEventListener('DOMContentLoaded', () => {
+      initTheme();
+      setupHeartbeat();
+      parseUrlParameters();
+      loadAllProjects();
+      setupEventListeners();
+      setupClipboardPaste();
+    });
+
+    // High-Resilience Watchdog Heartbeat delegated to Web Worker (heartbeat.js)
+    function setupHeartbeat() {
+      if (window.UDH_Heartbeat) {
+        window.UDH_Heartbeat.init();
+      }
+    }
+
+    function applyTheme(themeName) {
+      const isDark = (themeName === 'theme-dark');
+      document.body.className = `${themeName} add-part-page`;
+      document.documentElement.classList.remove('theme-light', 'theme-dark');
+      document.documentElement.classList.add(themeName);
+      document.documentElement.style.backgroundColor = isDark ? '#0f172a' : '#f4f6f8';
+      document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+      updateThemeIcon();
+    }
+
+    function initTheme() {
+      const savedTheme = localStorage.getItem('udh_theme') || 'theme-light';
+      applyTheme(savedTheme);
+      setupCrossTabTheme();
+    }
+
+    function toggleTheme() {
+      const isDark = document.body.classList.contains('theme-dark');
+      const nextTheme = isDark ? 'theme-light' : 'theme-dark';
+      applyTheme(nextTheme);
+      localStorage.setItem('udh_theme', nextTheme);
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          const ch = new BroadcastChannel('udh_channel');
+          ch.postMessage({ type: 'theme_changed', theme: nextTheme });
+        }
+      } catch (e) {}
+    }
+
+    function updateThemeIcon() {
+      const btn = document.getElementById('themeToggleBtn');
+      if (btn) {
+        btn.textContent = document.body.classList.contains('theme-dark') ? '☀️' : '🌙';
+      }
+    }
+
+    function setupCrossTabTheme() {
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          const ch = new BroadcastChannel('udh_channel');
+          ch.onmessage = (event) => {
+            if (event.data && event.data.type === 'theme_changed' && event.data.theme) {
+              applyTheme(event.data.theme);
+            }
+          };
+        }
+      } catch (e) {}
+
+      window.addEventListener('storage', (e) => {
+        if (e.key === 'udh_theme' && e.newValue) {
+          applyTheme(e.newValue);
+        }
+      });
+    }
+
+    // Parse ?saj= and ?unit= query parameters
+    function parseUrlParameters() {
+      const params = new URLSearchParams(window.location.search);
+      const sajParam = params.get('saj');
+      const unitParam = params.get('unit');
+
+      if (sajParam) {
+        pageState.currentSaj = sajParam.trim().toUpperCase();
+        document.getElementById('sajDisplayInput').value = pageState.currentSaj;
+        document.getElementById('bannerSajBadge').textContent = `SAJ ${pageState.currentSaj}`;
+      } else {
+        document.getElementById('bannerSajBadge').textContent = 'SAJ ?';
+        document.getElementById('bannerProjectTitle').textContent = 'Please Select a Target SAJ Project';
+        document.getElementById('bannerProjectMeta').textContent = 'Choose an active SAJ contract from the dropdown to continue.';
+      }
+
+      if (unitParam) {
+        document.getElementById('unitInput').value = unitParam.trim();
+      }
+    }
+
+    // Load list of all projects for dropdown selector
+    async function loadAllProjects() {
+      try {
+        const res = await fetch('/api/projects');
+        const data = await res.json();
+        pageState.allProjects = data.projects || [];
+
+        const selectElem = document.getElementById('changeSajSelect');
+        selectElem.innerHTML = '<option value="">Select Target Project...</option>';
+
+        pageState.allProjects.forEach(p => {
+          const opt = document.createElement('option');
+          opt.value = p.saj;
+          opt.textContent = `SAJ ${p.saj} — ${p.project_name || 'Project ' + p.saj}`;
+          if (pageState.currentSaj && p.saj.toString().toUpperCase() === pageState.currentSaj.toUpperCase()) {
+            opt.selected = true;
+          }
+          selectElem.appendChild(opt);
+        });
+
+        // If SAJ specified, load its specific details
+        if (pageState.currentSaj) {
+          loadProjectDetails(pageState.currentSaj);
+        }
+      } catch (err) {
+        console.error('Failed to load projects list', err);
+      }
+    }
+
+    // Load active project dossier for banner & unit suggestions
+    async function loadProjectDetails(saj) {
+      try {
+        const res = await fetch(`/api/projects/${encodeURIComponent(saj)}`);
+        if (!res.ok) {
+          document.getElementById('bannerProjectTitle').textContent = `Project ${saj}`;
+          document.getElementById('bannerProjectMeta').textContent = 'Active project in database.';
+          return;
+        }
+
+        const project = await res.json();
+        pageState.currentProject = project;
+
+        document.getElementById('bannerSajBadge').textContent = `SAJ ${project.saj}`;
+        document.getElementById('bannerProjectTitle').textContent = project.project_name || `Project ${project.saj}`;
+
+        const metaParts = [
+          project.client_customer ? `Customer: ${project.client_customer}` : null,
+          project.city ? `Location: ${project.city}` : null,
+          project.remarks ? `Remarks: ${project.remarks}` : null
+        ].filter(Boolean);
+
+        document.getElementById('bannerProjectMeta').innerHTML = metaParts.length > 0 
+          ? metaParts.map(m => `<span>${escapeHtml(m)}</span>`).join(' • ')
+          : '<span>Active SAJ Contract</span>';
+
+        // Populate unit suggestions from existing project components
+        const datalist = document.getElementById('projectUnitsDatalist');
+        datalist.innerHTML = '<option value="All">All Units</option>';
+        const unitSet = new Set();
+        (project.components || []).forEach(c => {
+          if (c.unit_label && c.unit_label !== 'All') unitSet.add(c.unit_label);
+        });
+        Array.from(unitSet).sort().forEach(u => {
+          const opt = document.createElement('option');
+          opt.value = u;
+          opt.textContent = `Unit ${u}`;
+          datalist.appendChild(opt);
+        });
+
+        document.getElementById('bottomStatusLabel').textContent = `Ready to add component to SAJ ${project.saj}`;
+        const ovBtn = document.getElementById('goToOverviewTopBtn');
+        if (ovBtn) ovBtn.href = `project_overview.html?saj=${encodeURIComponent(project.saj)}`;
+      } catch (err) {
+        console.error('Failed to load project details', err);
+      }
+    }
+
+    // Event listeners wiring
+    function setupEventListeners() {
+      // Theme
+      document.getElementById('themeToggleBtn').addEventListener('click', toggleTheme);
+
+      // SAJ Switcher dropdown
+      document.getElementById('changeSajSelect').addEventListener('change', (e) => {
+        const chosen = e.target.value;
+        if (chosen) {
+          pageState.currentSaj = chosen;
+          document.getElementById('sajDisplayInput').value = chosen;
+          loadProjectDetails(chosen);
+          // Update URL without reload
+          const newUrl = new URL(window.location);
+          newUrl.searchParams.set('saj', chosen);
+          window.history.replaceState({}, '', newUrl);
+        }
+      });
+
+      // Header actions
+      document.getElementById('headerCloseBtn').addEventListener('click', closeWindowOrReturn);
+      document.getElementById('headerSaveBtn').addEventListener('click', () => submitPart(false));
+      document.getElementById('backToDossierTopBtn').addEventListener('click', (e) => {
+        e.preventDefault();
+        closeWindowOrReturn();
+      });
+
+      // Bottom bar actions
+      document.getElementById('bottomCancelBtn').addEventListener('click', closeWindowOrReturn);
+      document.getElementById('bottomSaveBtn').addEventListener('click', () => submitPart(false));
+      document.getElementById('saveAndAddAnotherBtn').addEventListener('click', () => submitPart(true));
+
+      // Substitute buttons
+      document.getElementById('addSubstituteBtn').addEventListener('click', () => addSubstituteRow());
+
+      // File upload dropzone
+      const dropzone = document.getElementById('dropzoneBox');
+      const fileInput = document.getElementById('fileInputElem');
+
+      dropzone.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', (e) => handleFileSelection(e.target.files));
+
+      dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('dragover');
+      });
+      dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+      dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('dragover');
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          handleFileSelection(e.dataTransfer.files);
+        }
+      });
+
+      // Lightbox close
+      document.getElementById('closeLightboxBtn').addEventListener('click', () => {
+        document.getElementById('lightboxModal').classList.remove('show');
+      });
+      document.getElementById('lightboxModal').addEventListener('click', (e) => {
+        if (e.target.id === 'lightboxModal') {
+          document.getElementById('lightboxModal').classList.remove('show');
+        }
+      });
+
+      // Success modal actions
+      document.getElementById('modalAddAnotherBtn').addEventListener('click', () => {
+        document.getElementById('successModal').classList.remove('show');
+        resetFormForNextPart();
+      });
+      document.getElementById('modalBackToDossierBtn').addEventListener('click', () => {
+        closeWindowOrReturn();
+      });
+      document.getElementById('modalCloseTabBtn').addEventListener('click', () => {
+        window.close();
+      });
+    }
+
+    // --- Dynamic Substitute Rows (Card 3) ---
+    function addSubstituteRow(subData = {}) {
+      const container = document.getElementById('substitutesContainer');
+      const placeholder = document.getElementById('subEmptyPlaceholder');
+      if (placeholder) placeholder.style.display = 'none';
+
+      pageState.substituteCount++;
+      const currentIdx = pageState.substituteCount;
+
+      const card = document.createElement('div');
+      card.className = 'substitute-item-card';
+      card.id = `subCard_${currentIdx}`;
+
+      card.innerHTML = `
+        <div class="sub-item-header">
+          <span class="sub-item-number">🔄 Substitute / Superseded Option #${currentIdx}</span>
+          <button type="button" class="sub-remove-btn" onclick="removeSubstituteRow(${currentIdx})">✕ Remove</button>
+        </div>
+        <div class="field-row">
+          <div class="form-control-group">
+            <label>Substitute Material Name:</label>
+            <input type="text" class="sub-material-name" placeholder="e.g. DOOR HANGER ROLLER (HIGH-LIFE)" value="${escapeHtml(subData.sub_material_name || '')}">
+          </div>
+          <div class="form-control-group">
+            <label>Substitute Part Number:</label>
+            <input type="text" class="sub-part-number" placeholder="e.g. EX-2001, YA043A505-G02" value="${escapeHtml(subData.sub_part_number || '')}">
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="form-control-group">
+            <label>Substitute SAP# (ERP Code):</label>
+            <input type="text" class="sub-sap-number" placeholder="e.g. 4000102" value="${escapeHtml(subData.sub_sap_number || '')}">
+          </div>
+          <div class="form-control-group">
+            <label>SPARQS Bulletin / Reference Source:</label>
+            <input type="text" class="sub-source" placeholder="e.g. SPARQS I73-00458 / Bulletin 2026-09" value="${escapeHtml(subData.sub_source || '')}">
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="form-control-group">
+            <label>Interchangeability Relation:</label>
+            <select class="sub-relation-type">
+              <option value="Approved Equivalent" ${subData.relation_type === 'Approved Equivalent' ? 'selected' : ''}>Approved Equivalent (Direct 1:1 Swap)</option>
+              <option value="Direct Supersession" ${subData.relation_type === 'Direct Supersession' ? 'selected' : ''}>Direct Supersession (Original Obsolete)</option>
+              <option value="Modified Fit Required" ${subData.relation_type === 'Modified Fit Required' ? 'selected' : ''}>Modified Fit Required (Needs Bracket/Cable)</option>
+              <option value="SPARQS Bulletin" ${subData.relation_type === 'SPARQS Bulletin' ? 'selected' : ''}>SPARQS Engineering Bulletin</option>
+            </select>
+          </div>
+          <div class="form-control-group">
+            <label>Sub. Unit Price (SAR):</label>
+            <input type="number" step="0.01" class="sub-price" placeholder="e.g. 1320.00" value="${subData.sub_price || ''}">
+          </div>
+        </div>
+        <div class="form-control-group">
+          <label>Compatibility / Modification Notes:</label>
+          <input type="text" class="sub-notes" placeholder="e.g. Requires bracket spacer kit YA-991, 100% backward compatible..." value="${escapeHtml(subData.notes || '')}">
+        </div>
+      `;
+
+      container.appendChild(card);
+    }
+
+    function removeSubstituteRow(idx) {
+      const card = document.getElementById(`subCard_${idx}`);
+      if (card) card.remove();
+
+      const remaining = document.querySelectorAll('.substitute-item-card');
+      if (remaining.length === 0) {
+        const placeholder = document.getElementById('subEmptyPlaceholder');
+        if (placeholder) placeholder.style.display = 'block';
+      }
+    }
+
+    // Collect all substitute entries
+    function collectSubstitutes() {
+      const cards = document.querySelectorAll('.substitute-item-card');
+      const list = [];
+      cards.forEach(c => {
+        const mat = c.querySelector('.sub-material-name').value.trim();
+        const part = c.querySelector('.sub-part-number').value.trim();
+        const sap = c.querySelector('.sub-sap-number').value.trim();
+        const source = c.querySelector('.sub-source').value.trim();
+        const rel = c.querySelector('.sub-relation-type').value;
+        const price = c.querySelector('.sub-price').value ? parseFloat(c.querySelector('.sub-price').value) : null;
+        const notes = c.querySelector('.sub-notes').value.trim();
+
+        if (mat || part || sap) {
+          list.push({
+            sub_material_name: mat,
+            sub_part_number: part,
+            sub_sap_number: sap,
+            sub_source: source,
+            relation_type: rel,
+            sub_price: price,
+            notes: notes
+          });
+        }
+      });
+      return list;
+    }
+
+    // --- Clipboard Paste (Ctrl+V) & Media Handling (Card 4) ---
+    function setupClipboardPaste() {
+      window.addEventListener('paste', (e) => {
+        const items = (e.clipboardData || e.originalEvent.clipboardData).items;
+        for (const item of items) {
+          if (item.type.indexOf('image') !== -1) {
+            const file = item.getAsFile();
+            const reader = new FileReader();
+            reader.onload = (event) => {
+              addStagedMedia({
+                dataUrl: event.target.result,
+                file_name: `clipboard_screenshot_${Date.now()}.png`,
+                file_size: file.size,
+                category: 'Nameplate',
+                caption: document.getElementById('materialNameInput').value.trim() || 'Clipboard Screenshot'
+              });
+            };
+            reader.readAsDataURL(file);
+          }
+        }
+      });
+    }
+
+    function handleFileSelection(files) {
+      Array.from(files).forEach(file => {
+        if (!file.type.startsWith('image/')) return;
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          addStagedMedia({
+            dataUrl: event.target.result,
+            file_name: file.name,
+            file_size: file.size,
+            category: 'Nameplate',
+            caption: document.getElementById('materialNameInput').value.trim() || file.name
+          });
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function addStagedMedia(mediaItem) {
+      pageState.stagedMedia.push(mediaItem);
+      renderStagedMedia();
+    }
+
+    function removeStagedMedia(index) {
+      pageState.stagedMedia.splice(index, 1);
+      renderStagedMedia();
+    }
+
+    function renderStagedMedia() {
+      const container = document.getElementById('stagedMediaGrid');
+      container.innerHTML = '';
+
+      const countBadge = document.getElementById('stagedPhotoCountBadge');
+      countBadge.textContent = `${pageState.stagedMedia.length} photo${pageState.stagedMedia.length === 1 ? '' : 's'} staged`;
+
+      pageState.stagedMedia.forEach((m, idx) => {
+        const card = document.createElement('div');
+        card.className = 'staged-item-card';
+
+        const sizeFormatted = (m.file_size / 1024).toFixed(1) + ' KB';
+
+        card.innerHTML = `
+          <div class="staged-thumb-wrapper" onclick="openLightbox('${m.dataUrl}', '${escapeHtml(m.caption || m.file_name)}')">
+            <img src="${m.dataUrl}" alt="Thumbnail">
+          </div>
+          <div class="staged-item-info">
+            <div class="staged-file-meta" title="${escapeHtml(m.file_name)}">📁 ${escapeHtml(m.file_name)} (${sizeFormatted})</div>
+            <select class="form-control" style="font-size:12px;padding:4px 8px;" onchange="updateStagedCategory(${idx}, this.value)">
+              <option value="Nameplate" ${m.category === 'Nameplate' ? 'selected' : ''}>Nameplate / Spec Plate</option>
+              <option value="Damaged" ${m.category === 'Damaged' ? 'selected' : ''}>Damaged Part (Field)</option>
+              <option value="Replacement" ${m.category === 'Replacement' ? 'selected' : ''}>Replacement / Sub Part</option>
+              <option value="Original" ${m.category === 'Original' ? 'selected' : ''}>Original Part</option>
+              <option value="Wiring" ${m.category === 'Wiring' ? 'selected' : ''}>Wiring & Schematics</option>
+              <option value="Photo" ${m.category === 'Photo' ? 'selected' : ''}>General Photo</option>
+            </select>
+            <input type="text" placeholder="Caption..." style="font-size:12px;padding:4px 8px;" value="${escapeHtml(m.caption || '')}" oninput="updateStagedCaption(${idx}, this.value)">
+            <div class="staged-item-actions">
+              <span style="font-size:11px;color:var(--text-muted);">Ready to upload</span>
+              <button type="button" class="sub-remove-btn" onclick="removeStagedMedia(${idx})">🗑️ Remove</button>
+            </div>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function updateStagedCategory(idx, cat) {
+      if (pageState.stagedMedia[idx]) pageState.stagedMedia[idx].category = cat;
+    }
+
+    function updateStagedCaption(idx, caption) {
+      if (pageState.stagedMedia[idx]) pageState.stagedMedia[idx].caption = caption;
+    }
+
+    function openLightbox(src, caption) {
+      document.getElementById('lightboxImg').src = src;
+      document.getElementById('lightboxCaption').textContent = caption || '';
+      document.getElementById('lightboxModal').classList.add('show');
+    }
+
+    // --- Form Submission & Saving ---
+    async function submitPart(addAnotherAfter = false) {
+      const saj = (pageState.currentSaj || document.getElementById('sajDisplayInput').value).trim();
+      const materialName = document.getElementById('materialNameInput').value.trim();
+
+      if (!saj) {
+        alert('Please select or specify a Target SAJ project before saving.');
+        document.getElementById('changeSajSelect').focus();
+        return;
+      }
+
+      if (!materialName) {
+        alert('Please enter a Material / Description Name for this part.');
+        document.getElementById('materialNameInput').focus();
+        return;
+      }
+
+      const unit = document.getElementById('unitInput').value.trim() || 'All';
+      const oemPart = document.getElementById('oemPartNoInput').value.trim();
+      const sapNumber = document.getElementById('sapNumberInput').value.trim();
+      const category = document.getElementById('categorySelect').value;
+      const specs = document.getElementById('specificationsInput').value.trim();
+      const qty = parseInt(document.getElementById('quantityInput').value) || 1;
+      const priceVal = document.getElementById('basePriceInput').value;
+      const basePrice = priceVal ? parseFloat(priceVal) : null;
+      const remarks = document.getElementById('projectRemarksInput').value.trim();
+
+      const combinedNotes = [remarks, specs].filter(Boolean).join(' | ');
+
+      const substitutes = collectSubstitutes();
+      const firstSub = substitutes.length > 0 ? substitutes[0] : null;
+
+      const payload = {
+        saj: saj,
+        unit_label: unit,
+        material_name: materialName,
+        oem_part_number: oemPart,
+        sap_number: sapNumber,
+        category: category,
+        base_price: basePrice,
+        quantity: qty,
+        notes: combinedNotes,
+        substitutes: substitutes,
+        // Backward-compatible fallback fields for older server handlers
+        sub_material_name: firstSub ? firstSub.sub_material_name : '',
+        sub_part_number: firstSub ? firstSub.sub_part_number : '',
+        sub_sap_number: firstSub ? firstSub.sub_sap_number : '',
+        sub_source: firstSub ? firstSub.sub_source : '',
+        sub_price: firstSub ? firstSub.sub_price : null
+      };
+
+      // Update button state
+      const saveBtn = document.getElementById('bottomSaveBtn');
+      const origText = saveBtn.textContent;
+      saveBtn.disabled = true;
+      saveBtn.textContent = '⏳ Saving Part...';
+      document.getElementById('bottomStatusLabel').textContent = 'Saving component to database...';
+
+      try {
+        const res = await fetch('/api/project-components', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        const result = await res.json();
+        if (result.status !== 'ok') {
+          throw new Error(result.message || 'Server rejected part creation.');
+        }
+
+        const componentId = result.component_id;
+
+        // Upload any staged media
+        if (componentId && pageState.stagedMedia.length > 0) {
+          saveBtn.textContent = `⏳ Uploading ${pageState.stagedMedia.length} photo(s)...`;
+          document.getElementById('bottomStatusLabel').textContent = `Uploading ${pageState.stagedMedia.length} photo(s)...`;
+
+          for (const m of pageState.stagedMedia) {
+            try {
+              await fetch('/api/media/upload', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  dataUrl: m.dataUrl,
+                  file_name: m.file_name,
+                  category: m.category,
+                  entity_type: 'component',
+                  entity_id: componentId,
+                  caption: m.caption || materialName
+                })
+              });
+            } catch (uploadErr) {
+              console.error('Failed to upload image', uploadErr);
+            }
+          }
+        }
+
+        // Broadcast cross-tab synchronization
+        broadcastUpdate(saj, componentId);
+
+        saveBtn.disabled = false;
+        saveBtn.textContent = origText;
+        document.getElementById('bottomStatusLabel').textContent = `Saved successfully!`;
+
+        if (addAnotherAfter) {
+          showNotificationToast(`Part "${materialName}" added to SAJ ${saj}!`);
+          resetFormForNextPart();
+        } else {
+          // Show Success Modal
+          displaySuccessModal({
+            saj,
+            materialName,
+            oemPart,
+            sapNumber,
+            unit,
+            photosCount: pageState.stagedMedia.length
+          });
+        }
+
+      } catch (err) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = origText;
+        document.getElementById('bottomStatusLabel').textContent = `Error saving part`;
+        alert(`Failed to save part: ${err.message}`);
+      }
+    }
+
+    // Broadcast change to other open tabs
+    function broadcastUpdate(saj, componentId) {
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          const channel = new BroadcastChannel('udh_channel');
+          channel.postMessage({
+            type: 'part_added',
+            saj: saj,
+            component_id: componentId,
+            timestamp: Date.now()
+          });
+        }
+      } catch (e) {
+        console.warn('BroadcastChannel error', e);
+      }
+
+      try {
+        localStorage.setItem('udh_last_update', Date.now().toString());
+      } catch (e) { }
+    }
+
+    function displaySuccessModal(info) {
+      document.getElementById('sumSaj').textContent = `SAJ ${info.saj}`;
+      document.getElementById('sumName').textContent = info.materialName;
+      document.getElementById('sumPart').textContent = info.oemPart || '-';
+      document.getElementById('sumSap').textContent = info.sapNumber || 'Pending ERP';
+      document.getElementById('sumUnit').textContent = info.unit;
+      document.getElementById('sumPhotos').textContent = info.photosCount;
+
+      document.getElementById('successModal').classList.add('show');
+    }
+
+    function resetFormForNextPart() {
+      document.getElementById('materialNameInput').value = '';
+      document.getElementById('oemPartNoInput').value = '';
+      document.getElementById('sapNumberInput').value = '';
+      document.getElementById('specificationsInput').value = '';
+      document.getElementById('basePriceInput').value = '';
+      document.getElementById('projectRemarksInput').value = '';
+
+      // Clear substitutes
+      document.getElementById('substitutesContainer').innerHTML = `
+        <div class="sub-empty-state" id="subEmptyPlaceholder">
+          <div>🔄 <strong>No substitute parts configured yet.</strong></div>
+          <div style="margin-top:6px;">If this component has an approved equivalent or SPARQS bulletin replacement, click "➕ Add Substitute Option" above.</div>
+        </div>
+      `;
+      pageState.substituteCount = 0;
+
+      // Clear staged photos
+      pageState.stagedMedia = [];
+      renderStagedMedia();
+
+      document.getElementById('materialNameInput').focus();
+      document.getElementById('bottomStatusLabel').textContent = `Ready to add another component to SAJ ${pageState.currentSaj || ''}`;
+    }
+
+    function closeWindowOrReturn() {
+      if (window.opener && !window.opener.closed) {
+        window.close();
+      } else {
+        const saj = pageState.currentSaj;
+        window.location.href = saj ? `index.html?saj=${encodeURIComponent(saj)}` : 'index.html';
+      }
+    }
+
+    function showNotificationToast(msg) {
+      const toast = document.createElement('div');
+      toast.style.cssText = `
+        position: fixed; top: 20px; right: 20px;
+        background: #0f172a; color: #ffffff;
+        padding: 14px 22px; border-radius: 8px;
+        font-weight: 700; font-size: 14px;
+        box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+        z-index: 9999; border-left: 4px solid var(--success);
+        transition: opacity 0.3s ease;
+      `;
+      toast.textContent = msg;
+      document.body.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+  </script>
+</body>
+</html>

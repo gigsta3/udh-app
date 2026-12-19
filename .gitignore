@@ -1,0 +1,4 @@
+# Private company data must never be committed to this public repo
+data/
+*.backup.json
+database.json
