@@ -13,8 +13,8 @@ which reads and writes your existing files directly:
 ```
 
 ## Use
-1. Download this branch as a ZIP (Code -> Download ZIP) and extract it anywhere, **or** open the GitHub Pages address if you host it.
-2. Open `index.html` in **Microsoft Edge or Google Chrome**.
+1. Open the GitHub Pages address of this repo (https://gigsta3.github.io/udh-app/) in **Microsoft Edge or Google Chrome**. (Or download the ZIP and open `index.html`.)
+2. The site only contains the app. Your data never leaves your PC.
 3. First time only: click **Select folder** and pick your `ULTIMATE DATABASE HUNTER` folder (the one that contains `data`).
    Next time the app reconnects by itself (the browser may ask for one click to allow access again).
 4. Use it exactly like before. Click the folder badge at the top right to switch folders.
