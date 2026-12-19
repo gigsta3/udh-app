@@ -68,7 +68,9 @@ function renderComponentMetaHtml(c) {
     chips.push(`<span class="badge badge-micro" title="Datasheet SET Code">SET ${escapeHtml(c.set_code)}</span>`);
   }
   if (c.datasheet_code && c.datasheet_path) {
-    chips.push(`<a class="datasheet-pill-link" href="/${escapeHtml(c.datasheet_path)}" target="_blank" rel="noopener" title="Open linked PDF: ${escapeHtml(c.datasheet_code)}" onclick="event.stopPropagation()">📄 ${escapeHtml(c.datasheet_code)}</a>`);
+    const dsPage = parseInt(c.datasheet_page, 10) > 0 ? parseInt(c.datasheet_page, 10) : 0; // optional
+    const dsHref = `/${escapeHtml(c.datasheet_path)}${dsPage ? '#page=' + dsPage : ''}`;
+    chips.push(`<a class="datasheet-pill-link" href="${dsHref}" target="_blank" rel="noopener" title="Open linked PDF: ${escapeHtml(c.datasheet_code)}${dsPage ? ' (opens at page ' + dsPage + ')' : ''}" onclick="event.stopPropagation()">📄 ${escapeHtml(c.datasheet_code)}${dsPage ? ' · p.' + dsPage : ''}</a>`);
   }
   if (chips.length === 0) return '';
   return `<div class="meta-chip-row">${chips.join('')}</div>`;
@@ -815,6 +817,25 @@ function renderCatalogTable(components) {
 
 // --- Component Details Modal ---
 
+// Optional: choose (or clear) the page a part's linked datasheet opens at
+async function saveDatasheetPage(compId) {
+  const input = document.getElementById('datasheetPageInput');
+  try {
+    const res = await fetch('/api/components/datasheet-page', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ component_id: compId, datasheet_page: input ? input.value.trim() : '' })
+    });
+    const data = await res.json();
+    if (data.status !== 'ok') { alert('Could not save page: ' + data.message); return; }
+    showToast(data.datasheet_page ? '📍 Datasheet will open at page ' + data.datasheet_page : '📍 Page link removed');
+    if (appState.currentSaj) selectProject(appState.currentSaj);
+    showComponentDetails(compId);
+  } catch (err) {
+    alert('Failed to save page: ' + err);
+  }
+}
+
 async function showComponentDetails(compId) {
   try {
     const res = await fetch(`/api/components/${compId}`);
@@ -886,6 +907,19 @@ async function showComponentDetails(compId) {
             <div style="font-size:16px;font-weight:800;color:var(--primary);">${comp.base_price ? parseFloat(comp.base_price).toFixed(2) + ' ' + (comp.currency || 'SAR') : 'TBC'}</div>
           </div>
         </div>
+
+        ${(comp.datasheet_code && comp.datasheet_path) ? `
+          <div>
+            <h4 style="font-size:12px;font-weight:700;color:var(--text-muted);text-transform:uppercase;">📄 Linked Datasheet</h4>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:6px;">
+              <a class="datasheet-pill-link" href="/${escapeHtml(comp.datasheet_path)}${parseInt(comp.datasheet_page, 10) > 0 ? '#page=' + parseInt(comp.datasheet_page, 10) : ''}" target="_blank" rel="noopener">📄 ${escapeHtml(comp.datasheet_code)}${parseInt(comp.datasheet_page, 10) > 0 ? ' · p.' + parseInt(comp.datasheet_page, 10) : ''}</a>
+              <label style="font-size:12px;color:var(--text-muted);">Open at page (optional):</label>
+              <input type="number" id="datasheetPageInput" min="1" step="1" value="${parseInt(comp.datasheet_page, 10) > 0 ? parseInt(comp.datasheet_page, 10) : ''}" placeholder="e.g. 12" style="width:90px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg-page);color:var(--text-main);">
+              <button class="btn btn-secondary btn-sm" onclick="saveDatasheetPage(${comp.id})">Save page</button>
+            </div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Leave empty to open the datasheet normally at page 1.</div>
+          </div>
+        ` : ''}
 
         <div>
           <h4 style="font-size:12px;font-weight:700;color:var(--text-muted);text-transform:uppercase;">🏢 Where Used (Projects & Units)</h4>

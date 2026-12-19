@@ -25,4 +25,5 @@ is taken before the first save of each session.
 ## Notes
 - Single user (this PC). The old LAN/"Share Link" server is gone by design.
 - **Import Route Chart** (top right) replaces `import_route_chart.ps1`: pick the Route Chart `.xlsx/.xlsm`.
+- **Open PDFs at a page (optional):** on the Project Overview page, type a page number when attaching an As-Built PDF (or use *Set page* later); on a part's *Details*, set the datasheet page. Leave it empty for a normal open at page 1.
 - `data/` is git-ignored so private data is never pushed to the public repo.

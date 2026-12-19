@@ -41,6 +41,8 @@
     pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
     webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp', txt: 'text/plain', json: 'application/json'
   };
+  // Optional "open at page" value: a whole number >= 1, otherwise nothing (no page link)
+  const parsePage = (v) => { const n = parseInt(trim(v), 10); return Number.isFinite(n) && n >= 1 && n <= 99999 ? n : null; };
   const mimeOf = (name) => MIME[(str(name).split('.').pop() || '').toLowerCase()] || 'application/octet-stream';
 
   // ------------------------------------------------------------- handle store
@@ -286,7 +288,7 @@
   }
 
   // --------------------------------------------------------- media -> blob URL
-  const MEDIA_RE = /^\/?(?:data\/)?(media\/[^?#]+)/i;
+  const MEDIA_RE = /^\/?(?:data\/)?(media\/[^?#]+)(?:\?[^#]*)?(#.*)?$/i;
   async function blobUrlFor(relPath) {
     if (S.blobCache.has(relPath)) return S.blobCache.get(relPath);
     await readyPromise;
@@ -296,19 +298,20 @@
     S.blobCache.set(relPath, url);
     return url;
   }
+  // returns {rel, hash}; hash keeps things like "#page=12" so PDFs can open at a page
   function relFromAttr(v) {
     const m = str(v).match(MEDIA_RE);
     if (!m) return null;
     let rel = m[1];
     try { rel = decodeURIComponent(rel); } catch (e) { /* keep raw */ }
-    return rel;
+    return { rel, hash: m[2] || '' };
   }
   function swapAttr(el, attr) {
     const raw = el.getAttribute(attr);
-    const rel = relFromAttr(raw);
-    if (!rel) return;
-    blobUrlFor(rel).then((u) => { if (el.getAttribute(attr) === raw) el.setAttribute(attr, u); })
-      .catch(() => { el.setAttribute('data-udh-missing', rel); });
+    const info = relFromAttr(raw);
+    if (!info) return;
+    blobUrlFor(info.rel).then((u) => { if (el.getAttribute(attr) === raw) el.setAttribute(attr, u + info.hash); })
+      .catch(() => { el.setAttribute('data-udh-missing', info.rel); });
   }
   function scan(root) {
     if (!root || root.nodeType !== 1) return;
@@ -331,12 +334,12 @@
     document.addEventListener('click', (e) => {
       const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
       if (!a) return;
-      const rel = relFromAttr(a.getAttribute('href'));
-      if (!rel) return;
+      const info = relFromAttr(a.getAttribute('href'));
+      if (!info) return;
       e.preventDefault();
       e.stopPropagation();
       const w = a.target === '_blank' ? global.open('', '_blank') : null;
-      blobUrlFor(rel).then((u) => { if (w) w.location.href = u; else global.location.href = u; })
+      blobUrlFor(info.rel).then((u) => { if (w) w.location.href = u + info.hash; else global.location.href = u + info.hash; })
         .catch((err) => { if (w) w.close(); global.alert('Could not open file: ' + (err.message || err)); });
     }, true);
   }
@@ -353,7 +356,8 @@
       assembly_dwg: safeStr(c, 'assembly_dwg'), parent_assembly_dwg: safeStr(c, 'parent_assembly_dwg'),
       gl_code: safeStr(c, 'gl_code'), model_type: safeStr(c, 'model_type'), factory: safeStr(c, 'factory'),
       set_code: safeStr(c, 'set_code'), manuf_period: safeStr(c, 'manuf_period'), part_level: safeStr(c, 'part_level'),
-      callout_no: safeStr(c, 'callout_no'), datasheet_code: safeStr(c, 'datasheet_code'), datasheet_path: safeStr(c, 'datasheet_path')
+      callout_no: safeStr(c, 'callout_no'), datasheet_code: safeStr(c, 'datasheet_code'), datasheet_path: safeStr(c, 'datasheet_path'),
+      datasheet_page: safeStr(c, 'datasheet_page')
     };
   }
 
@@ -457,7 +461,8 @@
         unit_tag: m.unit_tag ? m.unit_tag : 'All Units Combined',
         category: m.category ? m.category : 'As-Built PDF',
         caption: m.caption ? m.caption : '',
-        created_at: m.created_at ? m.created_at : ''
+        created_at: m.created_at ? m.created_at : '',
+        open_page: parsePage(m.open_page)
       });
     }
 
@@ -808,6 +813,8 @@
         mime_type: isPdf ? 'application/pdf' : (/^image\//i.test(mime) ? mime : 'image/png'),
         caption, created_at: localStamp()
       };
+      const pg = parsePage(p.open_page);
+      if (pg) entry.open_page = pg;
       db.media.push(entry);
       await writeDb(db);
       return ok({ status: 'ok', message: 'Uploaded', media_id: entry.id, file_path: entry.file_path, file_name: entry.file_name, file_size: entry.file_size });
@@ -833,6 +840,33 @@
         } catch (e) { /* file already gone */ }
       }
       return ok({ status: 'ok', message: 'Deleted' });
+    });
+  }
+
+  // Set or clear the optional "open at page" of an attached PDF
+  async function routeUpdateMediaPage(idStr, p) {
+    const target = parseInt(trim(idStr), 10);
+    return withLock(async () => {
+      const db = await readDb();
+      const m = db.media.find((x) => idEq(x.id, target));
+      if (!m) return notFound('Document not found');
+      const pg = parsePage(p.open_page);
+      if (pg) m.open_page = pg; else delete m.open_page;
+      await writeDb(db);
+      return ok({ status: 'ok', message: pg ? 'Page saved' : 'Page cleared', open_page: pg });
+    });
+  }
+
+  // Set or clear the optional datasheet page of a part (opens the linked datasheet PDF at that page)
+  async function routeSetDatasheetPage(p) {
+    return withLock(async () => {
+      const db = await readDb();
+      const c = findComponent(db, p.component_id);
+      if (!c) return notFound('Component not found');
+      const pg = parsePage(p.datasheet_page);
+      if (pg) c.datasheet_page = pg; else delete c.datasheet_page;
+      await writeDb(db);
+      return ok({ status: 'ok', message: pg ? 'Page saved' : 'Page cleared', datasheet_page: pg });
     });
   }
 
@@ -876,6 +910,8 @@
     if (p === '/api/project-components' && method === 'POST') return routeSaveProjectComponent(body || {});
     if (p.startsWith('/api/project-components/delete/') && method === 'POST') return routeDeleteProjectComponent(p.slice('/api/project-components/delete/'.length));
     if (p === '/api/media/upload' && method === 'POST') return routeUpload(body || {});
+    if (p.startsWith('/api/media/update/') && method === 'POST') return routeUpdateMediaPage(p.slice('/api/media/update/'.length), body || {});
+    if (p === '/api/components/datasheet-page' && method === 'POST') return routeSetDatasheetPage(body || {});
     if (p.startsWith('/api/media/delete/') && method === 'POST') return routeDeleteMedia(p.slice('/api/media/delete/'.length));
     if (p === '/api/datasheets' && method === 'GET') return routeDatasheets(query);
     return notFound('Unknown API route');

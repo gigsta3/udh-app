@@ -1002,6 +1002,7 @@
               </select>
 
               <input type="text" id="pdfCaptionInput" class="pdf-meta-input" placeholder="Caption / Drawing Revision Note..." style="min-width: 220px;">
+              <input type="number" id="pdfPageInput" class="pdf-meta-input" min="1" step="1" placeholder="Open at page # (optional)" title="Optional. Leave empty to open the PDF normally at page 1." style="width: 190px;">
             </div>
           </div>
 
@@ -1629,6 +1630,8 @@
 
         const sizeFormatted = formatFileSize(doc.file_size);
         const fileUrl = `/${doc.file_path.replace(/^\/+/, '')}`;
+        const openPage = parseInt(doc.open_page, 10) > 0 ? parseInt(doc.open_page, 10) : 0;
+        const viewUrl = openPage ? `${fileUrl}#page=${openPage}` : fileUrl;
 
         card.innerHTML = `
           <div class="pdf-file-icon">📄</div>
@@ -1638,12 +1641,16 @@
               <span class="pdf-unit-pill">${escapeHtml(doc.unit_tag || 'All Units')}</span>
               <span class="pdf-category-pill">${escapeHtml(doc.category || 'As-Built PDF')}</span>
               <span>💾 ${sizeFormatted}</span>
+              ${openPage ? `<span title="This PDF opens at page ${openPage}">📍 Opens at page ${openPage}</span>` : ''}
               ${doc.created_at ? `<span>📅 ${escapeHtml(doc.created_at.split(' ')[0])}</span>` : ''}
             </div>
             ${doc.caption ? `<div class="pdf-doc-caption">"${escapeHtml(doc.caption)}"</div>` : ''}
             <div class="pdf-doc-actions">
-              <button class="btn btn-primary btn-sm" style="font-size:11.5px; padding:3px 8px;" onclick="openPdfViewer('${escapeJsString(fileUrl)}', '${escapeJsString(doc.file_name)}')">
-                👁️ View PDF
+              <button class="btn btn-primary btn-sm" style="font-size:11.5px; padding:3px 8px;" onclick="openPdfViewer('${escapeJsString(viewUrl)}', '${escapeJsString(doc.file_name)}')">
+                👁️ View PDF${openPage ? ` (p.${openPage})` : ''}
+              </button>
+              <button class="btn btn-secondary btn-sm" style="font-size:11.5px; padding:3px 8px;" title="Optional: choose which page this PDF opens at" onclick="editPdfPage(${doc.id}, ${openPage})">
+                📍 ${openPage ? 'Change page' : 'Set page'}
               </button>
               <a href="${escapeHtml(fileUrl)}" download="${escapeHtml(doc.file_name)}" class="btn btn-secondary btn-sm" style="font-size:11.5px; padding:3px 8px; text-decoration:none;">
                 ⬇️ Download
@@ -1669,6 +1676,7 @@
       const unitTag = document.getElementById('pdfUnitTagSelect').value || 'All Units Combined';
       const category = document.getElementById('pdfDocTypeSelect').value || 'As-Built Parts List';
       const caption = document.getElementById('pdfCaptionInput').value.trim();
+      const pageVal = document.getElementById('pdfPageInput').value.trim();
 
       showToast(`Uploading ${file.name}...`);
 
@@ -1685,6 +1693,7 @@
             category: category,
             caption: caption
           };
+          if (pageVal) payload.open_page = pageVal; // optional
 
           const res = await fetch('/api/media/upload', {
             method: 'POST',
@@ -1696,6 +1705,7 @@
           if (data.status === 'ok') {
             showToast(`✅ Successfully attached ${file.name}`);
             document.getElementById('pdfCaptionInput').value = '';
+            document.getElementById('pdfPageInput').value = '';
             document.getElementById('pdfFileInput').value = '';
             broadcastChange('project_updated', state.currentSaj);
             loadProjectDossier(state.currentSaj);
@@ -1707,6 +1717,29 @@
         }
       };
       reader.readAsDataURL(file);
+    }
+
+    // Optional: choose (or clear) the page an attached PDF opens at
+    async function editPdfPage(docId, current) {
+      const ans = prompt('Open this PDF at which page number?\n\nLeave it empty to open normally at page 1 (no page link).', current ? String(current) : '');
+      if (ans === null) return;
+      try {
+        const res = await fetch(`/api/media/update/${docId}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ open_page: ans.trim() })
+        });
+        const data = await res.json();
+        if (data.status === 'ok') {
+          showToast(data.open_page ? `📍 Will open at page ${data.open_page}` : '📍 Page link removed');
+          broadcastChange('project_updated', state.currentSaj);
+          loadProjectDossier(state.currentSaj);
+        } else {
+          alert(`Could not save page: ${data.message}`);
+        }
+      } catch (err) {
+        alert(`Error: ${err.message}`);
+      }
     }
 
     async function deletePdfDocument(docId, fileName) {
