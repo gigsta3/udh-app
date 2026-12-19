@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <script>
+    (function(){
+      try {
+        var saved = localStorage.getItem('udh_theme');
+        var isDark = (saved === 'theme-dark');
+        document.documentElement.className = isDark ? 'theme-dark' : 'theme-light';
+        document.documentElement.style.backgroundColor = isDark ? '#0f172a' : '#f4f6f8';
+      } catch(e) {}
+    })();
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ultimate Database Hunter — Direct-Disk Edition</title>
+  <link rel="stylesheet" href="static/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚡</text></svg>">
+</head>
+<body>
+  <input type="file" id="dbJsonFileInput" accept=".json,application/json" style="display:none;">
+
+  <!-- Top Header -->
+  <header class="app-header">
+    <div class="header-left">
+      <div class="brand">
+        <span class="brand-icon">⚡</span>
+        <div>
+          <h1 class="brand-title">ULTIMATE DATABASE HUNTER</h1>
+          <p class="brand-subtitle">Direct-Disk Edition — Zero Scripts • 100% Local Data</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="header-center">
+      <div class="global-search-wrapper">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="globalSearchInput" placeholder="Quick search Part #, SAP #, Drawing Stem, Component, SAJ..." autocomplete="off">
+        <button id="clearSearchBtn" class="clear-btn" title="Clear search">✕</button>
+      </div>
+    </div>
+
+    <div class="header-right">
+      <div class="db-status-pill" title="Local folder connection &amp; auto-save status">
+        <span class="status-dot" id="dbStatusDot"></span>
+        <span id="dbStatusText">Initializing...</span>
+      </div>
+      <button id="connectFolderHeaderBtn" class="btn btn-primary btn-sm" title="Select local ULTIMATE DATABASE HUNTER folder for direct read/write">📂 Connect Folder</button>
+      <button id="reloadDiskBtn" class="btn btn-secondary btn-sm hidden" title="Reload latest database.json and media from local folder">🔄 Reload</button>
+      <button id="saveDbJsonBtn" class="btn btn-secondary btn-sm" title="Download backup copy of database.json">⬇️ Backup JSON</button>
+      <button id="openRouteImportBtn" class="btn btn-secondary btn-sm" title="Import Route Chart from Excel/CSV">📥 Route Chart</button>
+      <button id="themeToggleBtn" class="btn btn-icon" title="Toggle Light/Dark Mode">🌙</button>
+    </div>
+  </header>
+
+  <!-- Metrics Ribbon -->
+  <section class="metrics-ribbon">
+    <div class="stat-card" data-action="filter-projects">
+      <span class="stat-icon">🏢</span>
+      <div><div class="stat-value" id="statProjects">-</div><div class="stat-label">Active Projects</div></div>
+    </div>
+    <div class="stat-card" data-action="filter-components">
+      <span class="stat-icon">⚙️</span>
+      <div><div class="stat-value" id="statComponents">-</div><div class="stat-label">Master Parts</div></div>
+    </div>
+    <div class="stat-card" data-action="filter-datasheets">
+      <span class="stat-icon">📄</span>
+      <div><div class="stat-value" id="statDatasheets">-</div><div class="stat-label">Datasheet PDFs</div></div>
+    </div>
+    <div class="stat-card" data-action="filter-photos">
+      <span class="stat-icon">📷</span>
+      <div><div class="stat-value" id="statPhotos">-</div><div class="stat-label">Photos &amp; Docs</div></div>
+    </div>
+    <div class="stat-card stat-alert" id="cardMissingSap" data-action="filter-missing-sap">
+      <span class="stat-icon">⚠️</span>
+      <div><div class="stat-value" id="statMissingSap">-</div><div class="stat-label">Missing SAP#</div></div>
+    </div>
+  </section>
+
+  <!-- Workspace Navigation Tabs -->
+  <nav class="view-tabs">
+    <button class="tab-btn active" data-tab="tab-project-dossier">📂 SAJ Project Dossier</button>
+    <button class="tab-btn" data-tab="tab-global-catalog">🌐 Global Parts Catalog</button>
+    <button class="tab-btn" data-tab="tab-datasheets">📄 Datasheets Library</button>
+    <button class="tab-btn" data-tab="tab-media-gallery">🖼️ Photo Gallery</button>
+    <button class="tab-btn" data-tab="tab-substitutes">🔄 Substitute Lineage</button>
+    <button class="tab-btn" data-tab="tab-project-overview">📑 Project Overview &amp; As-Built</button>
+    <button class="tab-btn" data-tab="tab-add-part">➕ Add / Edit Part</button>
+  </nav>
+
+  <!-- Main Workspace -->
+  <main class="app-main">
+    <!-- Direct-Disk Connection Banner -->
+    <div id="loadDbBanner" class="load-banner">
+      <div>
+        <h2>📂 Connect Your Local <code>ULTIMATE DATABASE HUNTER</code> Folder</h2>
+        <p>Zero data ever leaves your PC. Click <strong>Connect Project Folder</strong>, pick your local project folder (the one containing <code>data/</code>), and approve <strong>Edit files</strong>. Every edit writes directly to <code>data/database.json</code>, and every uploaded photo/PDF saves at 100% original quality into <code>data/media/</code>.</p>
+      </div>
+      <div class="load-banner-actions">
+        <button id="bannerReconnectBtn" class="btn btn-lg btn-reconnect hidden">⚡ Reconnect Previous Folder</button>
+        <button id="bannerConnectFolderBtn" class="btn btn-lg btn-connect-primary">📂 Connect Project Folder</button>
+        <button id="bannerLoadJsonFallbackBtn" class="btn btn-secondary">📄 Fallback: Load JSON Only</button>
+      </div>
+    </div>
+
+    <!-- TAB 1: SAJ PROJECT DOSSIER -->
+    <section id="tab-project-dossier" class="tab-content active">
+      <div class="dossier-layout">
+        <aside class="dossier-sidebar">
+          <div class="sidebar-header">
+            <h3>Projects</h3>
+            <button id="openNewProjectModalBtn" class="btn btn-primary btn-sm">+ New SAJ</button>
+          </div>
+          <div class="sidebar-search">
+            <input type="text" id="projectFilterInput" placeholder="Filter SAJ / Name / City...">
+          </div>
+          <div class="projects-list" id="projectsListContainer"></div>
+        </aside>
+
+        <div class="dossier-main">
+          <div class="dossier-sticky-top">
+            <div class="project-banner">
+              <div class="banner-details">
+                <div class="saj-badge-wrapper">
+                  <span class="saj-tag">SAJ</span>
+                  <span class="saj-id" id="bannerSaj">-</span>
+                </div>
+                <button id="openOverviewBtn" class="btn btn-secondary btn-overview-box" title="Open As-Built PDF Hub &amp; Equipment Specs">
+                  <span class="ov-tag">📑 As-Built</span>
+                  <span class="ov-text">&amp; Overview →</span>
+                </button>
+                <div class="banner-info">
+                  <h2 id="bannerProjectName">Connect Your Local Project Folder</h2>
+                  <div id="bannerSpecSummary" class="banner-spec-summary"></div>
+                </div>
+              </div>
+              <div class="banner-actions">
+                <button id="addComponentBtn" class="btn btn-primary">➕ Add Part to this SAJ</button>
+                <button id="exportExcelBtn" class="btn btn-secondary">📥 Export Excel (CSV)</button>
+              </div>
+            </div>
+
+            <div class="unit-subnav">
+              <span class="unit-label-tag">Filters:</span>
+              <button class="unit-pill active" id="btnAllUnits">All Units</button>
+              <select id="unitSelectDropdown" class="unit-dropdown"><option value="">Select Unit / Car...</option></select>
+              <select id="sectionSelectDropdown" class="unit-dropdown">
+                <option value="All">All Sections (A/B/C)</option>
+                <option value="A - MECH">Section A - MECH</option>
+                <option value="B - ELEC">Section B - ELEC</option>
+                <option value="C - DES">Section C - DES</option>
+              </select>
+              <select id="levelSelectDropdown" class="unit-dropdown">
+                <option value="All">All Levels</option>
+                <option value="Assembly">Assemblies Only</option>
+                <option value="Specific Part">Specific Parts Only</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="table-card">
+            <div class="table-toolbar">
+              <div class="table-search-box">
+                <input type="text" id="dossierSearchInput" placeholder="Filter parts or drawing stem (e.g. 120A971)...">
+              </div>
+              <div class="table-stats" id="dossierPartCount">Showing 0 components</div>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Unit</th>
+                    <th>Item #</th>
+                    <th>Component / Material Name</th>
+                    <th>Part Number</th>
+                    <th>SAP#</th>
+                    <th>Price (SAR)</th>
+                    <th>Substitute</th>
+                    <th>Photos</th>
+                    <th>Remarks</th>
+                    <th class="text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="dossierTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: GLOBAL PARTS CATALOG -->
+    <section id="tab-global-catalog" class="tab-content">
+      <div class="catalog-filters">
+        <div class="filter-group">
+          <label>Filter by Item #:</label>
+          <select id="catalogCategorySelect"><option value="All">All Items</option></select>
+        </div>
+        <div class="filter-group">
+          <label class="checkbox-label">
+            <input type="checkbox" id="catalogMissingSapOnly">
+            <span>Show Missing SAP# Only</span>
+          </label>
+        </div>
+        <div class="filter-stats" id="catalogResultsCount">0 components found</div>
+      </div>
+      <div class="table-card">
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Item #</th>
+                <th>Material / Component Name</th>
+                <th>OEM Part Number</th>
+                <th>SAP#</th>
+                <th>Substitutes</th>
+                <th>Used In Projects</th>
+                <th>Media</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="catalogTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: DATASHEETS LIBRARY -->
+    <section id="tab-datasheets" class="tab-content">
+      <div class="catalog-filters">
+        <div class="filter-group" style="flex:1;max-width:460px;">
+          <label>Search Datasheets:</label>
+          <input type="text" id="datasheetSearchInput" style="flex:1;" placeholder="Doc code (P-18-A100.32), Drawing (120A971), Model (LV0K-1-CO), Item #...">
+        </div>
+        <div class="filter-stats" id="datasheetsCount">0 datasheets</div>
+      </div>
+      <div class="table-card">
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Doc Code</th>
+                <th>Factory</th>
+                <th>Title &amp; Models</th>
+                <th>Items</th>
+                <th>Assembly Drawings</th>
+                <th class="text-right">Open PDF</th>
+              </tr>
+            </thead>
+            <tbody id="datasheetsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: PHOTO GALLERY -->
+    <section id="tab-media-gallery" class="tab-content">
+      <div class="gallery-toolbar">
+        <div class="filter-group">
+          <label>Filter Tag:</label>
+          <select id="galleryCategoryFilter">
+            <option value="All">All Photos &amp; Media</option>
+            <option value="Nameplate">Nameplates &amp; Spec Plates</option>
+            <option value="Damaged">Damaged Parts</option>
+            <option value="Replacement">Replacement / Sub Parts</option>
+            <option value="Original">Original Parts</option>
+            <option value="Wiring">Wiring &amp; Schematics</option>
+            <option value="Photo">General Photo</option>
+          </select>
+        </div>
+        <div style="font-size:12px;color:var(--text-muted);">💡 Press <strong>Ctrl+V</strong> anywhere to paste a screenshot — saved full-resolution directly into <code>data/media/photos/</code>.</div>
+      </div>
+      <div class="gallery-grid" id="galleryGridContainer"></div>
+    </section>
+
+    <!-- TAB 5: SUBSTITUTE LINEAGE -->
+    <section id="tab-substitutes" class="tab-content">
+      <div style="margin-bottom:10px;">
+        <h2 style="font-size:17px;color:var(--text-heading);">Approved Interchangeability &amp; Supersession Matrix</h2>
+        <p class="text-muted" style="font-size:12.5px;">Track official datasheet replacements, AMEC/MELINA equivalents, and SPARQS bulletins.</p>
+      </div>
+      <div class="substitutes-grid" id="substitutesGridContainer"></div>
+    </section>
+
+    <!-- TAB 6: PROJECT OVERVIEW & AS-BUILT HUB -->
+    <section id="tab-project-overview" class="tab-content">
+      <div class="overview-container">
+        <div class="ov-toolbar">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <button id="ovBackToDossierBtn" class="btn btn-secondary btn-sm">← Back to Dossier</button>
+            <select id="ovSajSwitcher" class="unit-dropdown"></select>
+            <span class="badge badge-sap" id="ovHeaderSaj" style="font-size:13px;padding:4px 10px;">SAJ -</span>
+            <div>
+              <div style="font-size:14.5px;font-weight:700;color:var(--text-heading);" id="ovHeaderName">Project Overview</div>
+              <div style="font-size:11.5px;color:var(--text-muted);" id="ovHeaderSub"></div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button id="ovAddPartBtn" class="btn btn-primary btn-sm">➕ Add Part to SAJ</button>
+            <button id="ovExportCsvBtn" class="btn btn-secondary btn-sm">📥 Export CSV</button>
+          </div>
+        </div>
+
+        <section class="ov-card">
+          <div class="ov-card-header">
+            <div class="ov-card-title-group">
+              <span>🏢</span><h2 class="ov-card-title">Project Equipment &amp; Unit Breakdown</h2>
+              <span class="ov-card-tag" id="ovUnitsCountTag">0 Units</span>
+            </div>
+            <button id="openAddUnitModalBtn" class="btn btn-primary btn-sm">➕ Add / Edit Unit Spec</button>
+          </div>
+          <div class="ov-card-body">
+            <div class="units-grid" id="ovUnitsGrid"></div>
+          </div>
+        </section>
+
+        <section class="ov-card">
+          <div class="ov-card-header">
+            <div class="ov-card-title-group">
+              <span>📑</span><h2 class="ov-card-title">As-Built Factory Documents &amp; Schematics (PDF Hub)</h2>
+              <span class="ov-card-tag" id="ovPdfCountTag">0 PDFs</span>
+            </div>
+            <button id="triggerPdfUploadBtn" class="btn btn-primary btn-sm">📤 Save PDF to Disk</button>
+          </div>
+          <div class="ov-card-body">
+            <div class="pdf-dropzone" id="pdfDropzone">
+              <div style="font-size:24px;">📥</div>
+              <div style="font-size:13.5px;font-weight:700;">Drag &amp; Drop As-Built Parts List or Schematic PDF here (writes original file straight to <code>data/media/parts_lists/</code>)</div>
+              <input type="file" id="pdfFileInput" accept=".pdf,application/pdf" style="display:none;">
+              <div class="pdf-upload-meta-row" onclick="event.stopPropagation();">
+                <select id="pdfUnitTagSelect" class="unit-dropdown" style="min-width:140px;"><option value="All Units Combined">All Units Combined</option></select>
+                <select id="pdfDocTypeSelect" class="unit-dropdown" style="min-width:170px;">
+                  <option value="As-Built Parts List">As-Built Parts List</option>
+                  <option value="Electrical Schematic">Electrical Schematic</option>
+                  <option value="Mechanical Layout Drawing">Mechanical Layout Drawing</option>
+                  <option value="Door Operator Manual">Door Operator Manual</option>
+                  <option value="SPARQS Replacement Bulletin">SPARQS Replacement Bulletin</option>
+                  <option value="Factory Specification Sheet">Factory Specification Sheet</option>
+                </select>
+                <input type="text" id="pdfCaptionInput" placeholder="Caption / Revision note..." style="padding:6px 10px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);color:var(--text-main);min-width:200px;">
+              </div>
+            </div>
+            <div class="pdf-docs-grid" id="ovPdfDocsGrid"></div>
+          </div>
+        </section>
+
+        <section class="ov-card">
+          <div class="ov-card-header">
+            <div class="ov-card-title-group">
+              <span>📊</span><h2 class="ov-card-title">Parts Saturation &amp; Commercial Readiness</h2>
+              <span class="ov-card-tag" id="ovReadinessTag">0% Ready</span>
+            </div>
+          </div>
+          <div class="ov-card-body">
+            <div class="readiness-kpi-bar">
+              <div class="kpi-card kpi-primary"><span>⚙️</span><div><div class="kpi-val" id="kpiTotalParts">0</div><div class="kpi-label">Logged Components</div></div></div>
+              <div class="kpi-card kpi-success"><span>✅</span><div><div class="kpi-val" id="kpiReadyToQuote">0</div><div class="kpi-label">Ready to Quote</div></div></div>
+              <div class="kpi-card kpi-warning"><span>⚠️</span><div><div class="kpi-val" id="kpiMissingSap">0</div><div class="kpi-label">Missing SAP#</div></div></div>
+              <div class="kpi-card kpi-danger"><span>🛑</span><div><div class="kpi-val" id="kpiNeedsPrice">0</div><div class="kpi-label">Unpriced</div></div></div>
+            </div>
+            <div class="saturation-progress-wrapper">
+              <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;">
+                <span>Quotation Commercial Saturation</span>
+                <span id="ovSaturationText">0% Ready</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill-ready" id="barFillReady" style="width:0%;"></div>
+                <div class="progress-fill-sap-gap" id="barFillSapGap" style="width:0%;"></div>
+                <div class="progress-fill-price-gap" id="barFillPriceGap" style="width:0%;"></div>
+              </div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+              <div class="filter-pills-group" id="ovPartsFilterPills">
+                <button class="filter-pill active" data-filter="all" id="pillFilterAll">All Parts (0)</button>
+                <button class="filter-pill" data-filter="missing-sap" id="pillFilterMissingSap">⚠️ Missing SAP# (0)</button>
+                <button class="filter-pill" data-filter="unpriced" id="pillFilterUnpriced">🛑 Unpriced (0)</button>
+                <button class="filter-pill" data-filter="ready" id="pillFilterReady">✅ Ready (0)</button>
+              </div>
+              <input type="text" id="ovPartsSearchInput" placeholder="🔍 Search parts in this SAJ..." style="padding:6px 11px;border:1px solid var(--border);border-radius:4px;background:var(--bg-page);color:var(--text-main);min-width:210px;">
+            </div>
+            <div class="table-responsive" style="max-height:420px;">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Unit</th><th>Item / Cat</th><th>Component Name</th><th>OEM Part #</th><th>SAP #</th><th>Price (SAR)</th><th>Substitute</th><th class="text-right">Action</th></tr>
+                </thead>
+                <tbody id="ovQuickPartsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- TAB 7: ADD / EDIT PART -->
+    <section id="tab-add-part" class="tab-content">
+      <div class="project-context-ribbon">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <span class="saj-pill-lg" id="addBannerSaj">SAJ -</span>
+          <div>
+            <div style="font-size:17px;font-weight:700;" id="addBannerTitle">Select Target Project</div>
+            <div style="font-size:12px;color:#cbd5e1;" id="addBannerMeta"></div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <label style="font-size:12px;font-weight:600;color:#cbd5e1;">Switch SAJ:</label>
+          <select id="addSajSwitcher" style="background:#0f172a;color:#fff;border:1px solid #334155;padding:6px 10px;border-radius:6px;font-size:12.5px;"></select>
+        </div>
+      </div>
+
+      <div class="cards-grid">
+        <div class="form-card">
+          <div class="card-header-styled"><h3 id="addFormModeTitle">➕ Register Engineering Spare Part</h3></div>
+          <div class="form-control-group">
+            <label>Material / Component Name *</label>
+            <input type="text" id="addMaterialName" placeholder="e.g. DOOR HANGER ROLLER, TRACTION MOTOR PMF015SR">
+          </div>
+          <div class="field-row">
+            <div class="form-control-group"><label>OEM / Drawing Part #</label><input type="text" id="addOemPartNo" placeholder="e.g. BA120A971G01L09"></div>
+            <div class="form-control-group"><label>SAP Material # (7-digit)</label><input type="text" id="addSapNumber" placeholder="Leave blank if missing"></div>
+          </div>
+          <div class="field-row">
+            <div class="form-control-group">
+              <label>Category / Subsystem</label>
+              <select id="addCategory">
+                <option value="Door System">Door System</option>
+                <option value="Traction & Machine">Traction &amp; Machine</option>
+                <option value="Brake System">Brake System</option>
+                <option value="Drive & Inverter">Drive &amp; Inverter</option>
+                <option value="Controller & Electronics">Controller &amp; Electronics</option>
+                <option value="Car & Cabin">Car &amp; Cabin</option>
+                <option value="Shaft & Hoistway">Shaft &amp; Hoistway</option>
+                <option value="Safety & Governor">Safety &amp; Governor</option>
+                <option value="Pit Equipment">Pit Equipment</option>
+                <option value="Escalator Specific">Escalator Specific</option>
+                <option value="Elevator Spare" selected>Other Elevator Spare</option>
+              </select>
+            </div>
+            <div class="form-control-group"><label>Item # (Parts List)</label><input type="text" id="addItemNo" placeholder="e.g. 101, 131, 141, 161"></div>
+          </div>
+          <div class="field-row">
+            <div class="form-control-group">
+              <label>Section</label>
+              <select id="addSection">
+                <option value="">None / General</option>
+                <option value="A - MECH">A - MECH</option>
+                <option value="B - ELEC">B - ELEC</option>
+                <option value="C - DES">C - DES</option>
+              </select>
+            </div>
+            <div class="form-control-group">
+              <label>Part Level</label>
+              <select id="addPartLevel">
+                <option value="Assembly">Assembly</option>
+                <option value="Specific Part">Specific Part (Sub-Part)</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-control-group">
+            <label>Linked Datasheet Code (optional)</label>
+            <input type="text" id="addDatasheetCode" list="datasheetsDatalist" placeholder="e.g. P-18-A100.32(AMEC)-B-C">
+            <datalist id="datasheetsDatalist"></datalist>
+          </div>
+          <div class="form-control-group">
+            <label>Technical Specifications &amp; Dimensions</label>
+            <textarea id="addSpecs" rows="2" placeholder="Ratings, JJ/HH dimensions, callout #, bearings..."></textarea>
+          </div>
+        </div>
+
+        <div class="form-card">
+          <div class="card-header-styled"><h3>🏢 SAJ Project Assignment</h3></div>
+          <div class="field-row">
+            <div class="form-control-group"><label>Target SAJ Contract # *</label><input type="text" id="addSajInput" placeholder="e.g. 5147"></div>
+            <div class="form-control-group">
+              <label>Unit / Car</label>
+              <input type="text" id="addUnitInput" list="projectUnitsDatalist" value="All" placeholder="e.g. 01, Unit 1, All">
+              <datalist id="projectUnitsDatalist"></datalist>
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="form-control-group"><label>Quantity Required</label><input type="number" id="addQtyInput" min="1" value="1"></div>
+            <div class="form-control-group"><label>Base Unit Price (SAR)</label><input type="number" id="addPriceInput" step="0.01" min="0" placeholder="e.g. 1250.00"></div>
+          </div>
+          <div class="form-control-group">
+            <label>Project Field Remarks</label>
+            <textarea id="addRemarksInput" rows="4" placeholder="Installation notes, floor location, PM notes..."></textarea>
+          </div>
+        </div>
+
+        <div class="form-card full-width-card">
+          <div class="card-header-styled">
+            <h3>🔄 Approved Substitutes &amp; Equivalents</h3>
+            <button type="button" id="addSubstituteRowBtn" class="btn btn-secondary btn-sm">➕ Add Substitute Option</button>
+          </div>
+          <div id="addSubstitutesContainer" style="display:flex;flex-direction:column;gap:10px;"></div>
+        </div>
+
+        <div class="form-card full-width-card">
+          <div class="card-header-styled">
+            <h3>📷 Photos, Nameplates &amp; Screenshots (100% Original Quality → <code>data/media/photos/</code>)</h3>
+            <span class="badge badge-category" id="stagedPhotoCountBadge">0 photo(s) staged</span>
+          </div>
+          <div class="dropzone-container" id="partImgDropzone">
+            <input type="file" id="partImgFileInput" multiple accept="image/*" style="display:none;">
+            <div style="font-size:28px;">📷</div>
+            <div style="font-size:13.5px;font-weight:700;">Click to browse, drag &amp; drop photos, or press Ctrl+V to paste screenshots</div>
+          </div>
+          <div class="staged-media-grid" id="stagedMediaGrid"></div>
+        </div>
+      </div>
+
+      <div class="add-form-footer">
+        <span class="text-muted" style="font-size:12.5px;">Direct-Disk Mode writes immediately to <code>data/database.json</code> and <code>data/media/photos/</code>.</span>
+        <div style="display:flex;gap:8px;">
+          <button type="button" id="addPartCancelBtn" class="btn btn-secondary">Cancel</button>
+          <button type="button" id="addPartSaveAnotherBtn" class="btn btn-secondary">💾 Save &amp; Add Another</button>
+          <button type="button" id="addPartSaveBtn" class="btn btn-primary btn-lg">💾 Save Part to Disk</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL: COMPONENT DETAILS -->
+  <div class="modal-backdrop" id="componentDetailsModal">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="detailsModalTitle">🔍 Component Details</h3>
+        <button class="modal-close-btn" id="closeDetailsModalBtn">✕</button>
+      </div>
+      <div class="modal-body" id="detailsModalBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="closeDetailsFooterBtn">Close</button>
+        <button type="button" class="btn btn-primary" id="detailsEditPartBtn">✏️ Edit Part</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: NEW PROJECT -->
+  <div class="modal-backdrop" id="projectModal">
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h3>🏢 Add / Update SAJ Project</h3>
+        <button class="modal-close-btn" id="closeProjModalBtn">✕</button>
+      </div>
+      <form id="projectForm">
+        <div class="modal-body">
+          <div class="form-group"><label>SAJ Number *</label><input type="text" id="newSajInput" required placeholder="e.g. 5147 or 9821A"></div>
+          <div class="form-group"><label>Project / Site Name *</label><input type="text" id="newProjectNameInput" required placeholder="e.g. KINGDOM TOWER"></div>
+          <div class="form-group"><label>Customer / Client</label><input type="text" id="newCustomerInput" placeholder="e.g. MELSA RIYADH"></div>
+          <div class="form-group"><label>City / Location</label><input type="text" id="newCityInput" placeholder="e.g. Riyadh, Jeddah"></div>
+          <div class="form-group"><label>Remarks</label><textarea id="newProjRemarksInput" rows="2"></textarea></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="cancelProjModalBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Project</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: UNIT SPECIFICATION EDITOR -->
+  <div class="modal-backdrop" id="unitModalBackdrop">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="unitModalTitle">⚙️ Unit Specification</h3>
+        <button class="modal-close-btn" id="closeUnitModalBtn">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field-row">
+          <div class="form-group"><label>Unit Identifier *</label><input type="text" id="unitInputLabel" placeholder="e.g. Unit 1, 01"></div>
+          <div class="form-group"><label>SAP Equipment / Job #</label><input type="text" id="unitInputEquipNo" placeholder="e.g. E-X3-B4701-0 / 1010014501"></div>
+        </div>
+        <div class="field-row">
+          <div class="form-group"><label>Elevator Type</label><input type="text" id="unitInputType" placeholder="e.g. Passenger Elevator (GPSXL1)"></div>
+          <div class="form-group"><label>Capacity</label><input type="text" id="unitInputCapacity" placeholder="e.g. 1150 kg"></div>
+        </div>
+        <div class="field-row">
+          <div class="form-group"><label>Rated Speed</label><input type="text" id="unitInputSpeed" placeholder="e.g. 60 m/min (1.0 m/s)"></div>
+          <div class="form-group"><label>Drive / Traction Machine</label><input type="text" id="unitInputDrive" placeholder="e.g. PMF015SR / 7.4 kW"></div>
+        </div>
+        <div class="field-row">
+          <div class="form-group"><label>Controller Model</label><input type="text" id="unitInputController" placeholder="e.g. GPSXL1 / NEXIEZ"></div>
+          <div class="form-group"><label>Floors / Stops</label><input type="text" id="unitInputFloors" placeholder="e.g. 5 Stops (G, 1-4)"></div>
+        </div>
+        <div class="form-group"><label>Door Operator System</label><input type="text" id="unitInputDoor" placeholder="e.g. LV0K-1-CO / L2N-7-CO (JJ=1000, HH=2100)"></div>
+        <div class="form-group"><label>Engineering Notes</label><textarea id="unitInputNotes" rows="2"></textarea></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="cancelUnitModalBtn">Cancel</button>
+        <button type="button" class="btn btn-primary" id="saveUnitModalBtn">Save Unit Spec</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ROUTE CHART IMPORTER -->
+  <div class="modal-backdrop" id="routeImportModal">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3>📥 Import Route Chart (Excel Paste or CSV)</h3>
+        <button class="modal-close-btn" id="closeRouteImportBtn">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:12.5px;color:var(--text-muted);">Copy rows directly from Excel (including header row with columns like <strong>SAJ</strong>, <strong>Project Name</strong>, <strong>City</strong>, <strong>Route</strong>, <strong>Unit</strong>, <strong>Equipment No</strong>) and paste below, or choose a CSV file. Existing verified specs are preserved and written straight to <code>data/database.json</code>.</p>
+        <input type="file" id="routeCsvFileInput" accept=".csv,.tsv,.txt">
+        <textarea id="routePasteTextarea" rows="8" style="width:100%;font-family:var(--font-mono);font-size:12px;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--bg-page);color:var(--text-main);" placeholder="SAJ,Project Name,City,Route,Unit,Equipment No&#10;5147B,Example Tower,Riyadh,R01,Unit 1,1010099999"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="cancelRouteImportBtn">Cancel</button>
+        <button type="button" class="btn btn-primary" id="runRouteImportBtn">Import &amp; Save to Disk</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: EMBEDDED PDF VIEWER -->
+  <div class="modal-backdrop" id="pdfViewerModal">
+    <div class="modal-dialog modal-wide">
+      <div class="modal-header">
+        <h3 id="pdfViewerTitle">📄 Document Viewer</h3>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <a id="pdfNewTabLink" href="#" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">↗ Open in New Tab</a>
+          <button class="modal-close-btn" id="closePdfViewerBtn">✕</button>
+        </div>
+      </div>
+      <div class="modal-body" style="padding:10px;">
+        <iframe id="pdfViewerIframe" class="pdf-viewer-frame" src="about:blank"></iframe>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: LIGHTBOX -->
+  <div class="lightbox-backdrop" id="lightboxModal">
+    <div class="lightbox-content">
+      <button class="lightbox-close-btn" id="closeLightboxBtn">✕</button>
+      <img id="lightboxImg" src="" alt="Preview">
+      <div class="lightbox-caption" id="lightboxCaption"></div>
+    </div>
+  </div>
+
+  <script src="static/local_db.js"></script>
+  <script src="static/app.js"></script>
+</body>
+</html>
