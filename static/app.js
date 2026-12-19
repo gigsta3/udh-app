@@ -227,21 +227,6 @@ function setupEventListeners() {
   document.getElementById('galleryCategoryFilter').addEventListener('change', renderGallery);
 
   // Copy LAN link
-  // Import Route Chart (.xlsx/.xlsm) - replaces the old import_route_chart.ps1 command-line tool
-  const importBtn = document.getElementById('importRouteChartBtn');
-  const importInput = document.getElementById('routeChartFileInput');
-  if (importBtn && importInput) {
-    importBtn.addEventListener('click', () => importInput.click());
-    importInput.addEventListener('change', async () => {
-      const file = importInput.files && importInput.files[0];
-      importInput.value = '';
-      if (file) await importRouteChartFile(file);
-    });
-  }
-
-  // Export Excel
-  document.getElementById('exportExcelBtn').addEventListener('click', exportCurrentProjectToExcel);
-
   // Modals
   document.getElementById('openNewProjectModalBtn').addEventListener('click', () => openModal('projectModal'));
   document.getElementById('closeProjModalBtn').addEventListener('click', () => closeModal('projectModal'));
@@ -1073,57 +1058,6 @@ async function renderSubstitutes() {
   }
 }
 
-// --- Client-Side Excel / CSV Export (Reliable, Zero 404s) ---
-
-function exportCurrentProjectToExcel() {
-  if (!appState.currentProjectDossier) {
-    alert('Please select a project first to export.');
-    return;
-  }
-
-  const dossier = appState.currentProjectDossier;
-  const parts = dossier.components || [];
-
-  const headers = [
-    "SAJ#", "Project Name", "Customer", "Unit", "Category", "Component Name",
-    "Part Number", "SAP#", "Price (SAR)", "Substitute Material",
-    "Sub Part Number", "Sub SAP#", "Sub Reference", "Remarks"
-  ];
-
-  const rows = [headers];
-
-  parts.forEach(p => {
-    rows.push([
-      `"${(p.saj || '').toString().replace(/"/g, '""')}"`,
-      `"${(dossier.project_name || '').toString().replace(/"/g, '""')}"`,
-      `"${(dossier.client_customer || '').toString().replace(/"/g, '""')}"`,
-      `"${(p.unit_label || 'All').toString().replace(/"/g, '""')}"`,
-      `"${(p.category || '').toString().replace(/"/g, '""')}"`,
-      `"${(p.material_name || '').toString().replace(/"/g, '""')}"`,
-      `"${(p.oem_part_number || '').toString().replace(/"/g, '""')}"`,
-      `"${(p.sap_number || '').toString().replace(/"/g, '""')}"`,
-      `"${(p.base_price || '')}"`,
-      `"${(p.sub_material_name || '').toString().replace(/"/g, '""')}"`,
-      `"${(p.sub_part_number || '').toString().replace(/"/g, '""')}"`,
-      `"${(p.sub_sap_number || '').toString().replace(/"/g, '""')}"`,
-      `"${(p.sub_source || '').toString().replace(/"/g, '""')}"`,
-      `"${(p.project_notes || p.specifications || '').toString().replace(/"/g, '""')}"`
-    ]);
-  });
-
-  const csvContent = "\uFEFF" + rows.map(r => r.join(",")).join("\r\n");
-  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `SAJ_${dossier.saj}_Parts_Library.csv`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-  showToast("Excel CSV downloaded successfully!");
-}
-
 // --- Form Submissions ---
 
 async function handleNewProjectSubmit(e) {
@@ -1300,28 +1234,6 @@ function copyToClipboard(text, successMsg = 'Copied to clipboard!') {
     document.body.removeChild(t);
     showToast(successMsg);
   });
-}
-
-async function importRouteChartFile(file) {
-  try {
-    const grouped = await window.UDH.parseRouteChart(await file.arrayBuffer());
-    const total = grouped.size;
-    if (!total) { alert('No SAJ rows were found in the Route chart sheet.'); return; }
-    const ans = prompt(
-      'Found ' + total + ' SAJ project(s) in this Route Chart.\n\n' +
-      'How many do you want to import/sync? Type a number, or ALL.\n' +
-      '(Existing projects keep their verified unit specs and parts; only missing units are added.)',
-      String(Math.min(15, total)));
-    if (ans === null) return;
-    const all = /^\s*all\s*$/i.test(ans);
-    const limit = all ? 0 : Math.max(1, parseInt(ans, 10) || 15);
-    const r = await window.UDH.importRouteChart(file, { all, limit });
-    showToast('✓ Route Chart imported: ' + r.newProjects + ' new project(s), ' + r.updatedProjects + ' synced, ' + r.unitsAppended + ' unit(s) added');
-    await loadServerStatus();
-    await loadProjects(appState.currentSaj);
-  } catch (err) {
-    alert('Route Chart import failed: ' + (err && err.message ? err.message : err));
-  }
 }
 
 function openModal(id) {

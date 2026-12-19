@@ -1680,7 +1680,12 @@
     }
 
     function closeWindowOrReturn() {
-      if (window.opener && !window.opener.closed) {
+      let mainStillOpen = false;
+      try {
+        mainStillOpen = !!(window.opener && !window.opener.closed &&
+          /(^|\/)(index\.html)?$/.test(window.opener.location.pathname));
+      } catch (err) { mainStillOpen = false; }
+      if (mainStillOpen) {
         window.close();
       } else {
         const saj = pageState.currentSaj;

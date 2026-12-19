@@ -63,10 +63,6 @@
         <span class="status-dot online"></span>
         <span id="lanUrlText">Connecting...</span>
       </div>
-      <button id="importRouteChartBtn" class="btn btn-secondary btn-sm" title="Import projects and units from a Route Chart Excel file (.xlsx / .xlsm)">
-        📥 Import Route Chart
-      </button>
-      <input type="file" id="routeChartFileInput" accept=".xlsx,.xlsm" style="display:none">
       <button id="themeToggleBtn" class="btn btn-icon" title="Toggle Dark/Light Mode">🌙</button>
     </div>
   </header>
@@ -163,9 +159,6 @@
               <div class="banner-actions">
                 <button id="addComponentBtn" class="btn btn-primary">
                   ➕ Add Part to this SAJ
-                </button>
-                <button id="exportExcelBtn" class="btn btn-secondary">
-                  📥 Export Excel
                 </button>
               </div>
             </div>
@@ -468,8 +461,6 @@
       <div class="lightbox-caption" id="lightboxCaption"></div>
     </div>
   </div>
-
-  <script src="static/route_import.js"></script>
   <script src="static/app.js?v=16"></script>
 </body>
 </html>

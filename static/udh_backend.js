@@ -192,7 +192,7 @@
   }
 
   async function pickFolder() {
-    const handle = await global.showDirectoryPicker({ id: 'udh-folder', mode: 'readwrite' });
+    const handle = await global.showDirectoryPicker({ id: 'udh-folder', mode: 'readwrite', startIn: 'documents' });
     await adopt(handle, true);
   }
 
