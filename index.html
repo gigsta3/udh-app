@@ -84,7 +84,7 @@
     <button class="tab-btn" data-tab="tab-datasheets">📄 Datasheets Library</button>
     <button class="tab-btn" data-tab="tab-media-gallery">🖼️ Photo Gallery</button>
     <button class="tab-btn" data-tab="tab-substitutes">🔄 Substitute Lineage</button>
-    <button class="tab-btn" data-tab="tab-project-overview">📑 Project Overview &amp; As-Built</button>
+    <button class="tab-btn" data-tab="tab-project-overview" title="Open Project Overview in a New Browser Tab">📑 Project Overview ↗</button>
     <button class="tab-btn" data-tab="tab-add-part">➕ Add / Edit Part</button>
   </nav>
 
@@ -125,9 +125,9 @@
                   <span class="saj-tag">SAJ</span>
                   <span class="saj-id" id="bannerSaj">-</span>
                 </div>
-                <button id="openOverviewBtn" class="btn btn-secondary btn-overview-box" title="Open As-Built PDF Hub &amp; Equipment Specs">
+                <button id="openOverviewBtn" class="btn btn-secondary btn-overview-box" title="Open Project Overview &amp; As-Built PDF Hub in a New Tab (Side-by-Side Ready)">
                   <span class="ov-tag">📑 As-Built</span>
-                  <span class="ov-text">&amp; Overview →</span>
+                  <span class="ov-text">&amp; Overview ↗</span>
                 </button>
                 <div class="banner-info">
                   <h2 id="bannerProjectName">Connect Your Local Project Folder</h2>
@@ -295,9 +295,14 @@
               <div style="font-size:11.5px;color:var(--text-muted);" id="ovHeaderSub"></div>
             </div>
           </div>
-          <div style="display:flex;gap:8px;">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <button id="ovAddPartBtn" class="btn btn-primary btn-sm">➕ Add Part to SAJ</button>
             <button id="ovExportCsvBtn" class="btn btn-secondary btn-sm">📥 Export CSV</button>
+            <div class="ov-live-pill" id="ovStatusPill" title="Direct-disk sync status">
+              <span class="status-dot" id="ovStatusDot"></span>
+              <span id="ovStatusText">Synced</span>
+            </div>
+            <button id="ovThemeToggleBtn" class="btn btn-icon btn-sm" title="Toggle Light/Dark Mode">🌙</button>
           </div>
         </div>
 
@@ -401,9 +406,10 @@
             <div style="font-size:12px;color:#cbd5e1;" id="addBannerMeta"></div>
           </div>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <label style="font-size:12px;font-weight:600;color:#cbd5e1;">Switch SAJ:</label>
           <select id="addSajSwitcher" style="background:#0f172a;color:#fff;border:1px solid #334155;padding:6px 10px;border-radius:6px;font-size:12.5px;"></select>
+          <button type="button" id="addThemeToggleBtn" class="btn btn-icon btn-sm" style="color:#fff;border-color:rgba(255,255,255,0.25);" title="Toggle Light/Dark Mode">🌙</button>
         </div>
       </div>
 

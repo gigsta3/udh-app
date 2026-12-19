@@ -20,8 +20,78 @@ const appState = {
   editPcId: null,
   stagedMedia: [],
   substituteCount: 0,
-  selectedDetailCompId: null
+  selectedDetailCompId: null,
+  standaloneView: null, // null | 'overview' | 'add-part'
+  tabId: 'tab_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7)
 };
+
+// --- Cross-Tab Real-Time Sync (BroadcastChannel + storage fallback) ---
+
+function broadcastCrossTab(type, payload = {}) {
+  const msg = { ...payload, type, senderId: appState.tabId, ts: Date.now() };
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      const ch = new BroadcastChannel('udh_channel');
+      ch.postMessage(msg);
+      ch.close();
+    }
+  } catch (e) {}
+  try {
+    if (type === 'db_updated') localStorage.setItem('udh_last_update', JSON.stringify(msg));
+  } catch (e) {}
+}
+
+function setupCrossTabSync() {
+  const handleIncoming = async (data) => {
+    if (!data || data.senderId === appState.tabId) return;
+    if (data.type === 'theme_changed' && data.theme) {
+      applyTheme(data.theme);
+      return;
+    }
+    if (data.type === 'db_updated' && UDH_DB.mode === 'direct-disk') {
+      try {
+        await UDH_DB.reloadFromDisk();
+        refreshAllViews(appState.currentSaj);
+        showToast(`⚡ Synced update${data.saj ? ' for SAJ ' + data.saj : ''} from another tab`);
+      } catch (e) {}
+    }
+  };
+
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      const ch = new BroadcastChannel('udh_channel');
+      ch.onmessage = (ev) => handleIncoming(ev.data);
+    }
+  } catch (e) {}
+
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'udh_theme' && e.newValue) applyTheme(e.newValue);
+    if (e.key === 'udh_last_update' && e.newValue) {
+      try { handleIncoming(JSON.parse(e.newValue)); } catch (err) {}
+    }
+  });
+}
+
+function openOverviewInNewTab(saj) {
+  const target = saj || appState.currentSaj;
+  if (!target) return showToast('Please select an SAJ project first');
+  const url = new URL(window.location.href);
+  url.search = '';
+  url.searchParams.set('view', 'overview');
+  url.searchParams.set('saj', target);
+  window.open(url.toString(), '_blank');
+}
+
+function openAddPartInNewTab(saj, unit = 'All', compId = null, pcId = null) {
+  const url = new URL(window.location.href);
+  url.search = '';
+  url.searchParams.set('view', 'add-part');
+  if (saj) url.searchParams.set('saj', saj);
+  if (unit) url.searchParams.set('unit', unit);
+  if (compId) url.searchParams.set('editComp', String(compId));
+  if (pcId) url.searchParams.set('editPc', String(pcId));
+  window.open(url.toString(), '_blank');
+}
 
 const PLACEHOLDER_IMG = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80"><rect width="80" height="80" fill="#e2e8f0"/><text x="50%" y="54%" text-anchor="middle" font-size="22">📷</text></svg>');
 
@@ -181,13 +251,17 @@ function closePdfViewer() {
 
 function applyTheme(themeName) {
   const isDark = themeName === 'theme-dark';
-  document.body.className = themeName;
+  document.body.classList.remove('theme-light', 'theme-dark');
+  document.body.classList.add(themeName);
   document.documentElement.classList.remove('theme-light', 'theme-dark');
   document.documentElement.classList.add(themeName);
   document.documentElement.style.backgroundColor = isDark ? '#0f172a' : '#f4f6f8';
   document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
-  const btn = document.getElementById('themeToggleBtn');
-  if (btn) btn.textContent = isDark ? '☀️' : '🌙';
+  const icon = isDark ? '☀️' : '🌙';
+  ['themeToggleBtn', 'ovThemeToggleBtn', 'addThemeToggleBtn'].forEach(id => {
+    const b = document.getElementById(id);
+    if (b) b.textContent = icon;
+  });
 }
 
 function initTheme() {
@@ -198,24 +272,52 @@ function toggleTheme() {
   const next = document.body.classList.contains('theme-dark') ? 'theme-light' : 'theme-dark';
   applyTheme(next);
   try { localStorage.setItem('udh_theme', next); } catch (e) {}
+  broadcastCrossTab('theme_changed', { theme: next });
 }
 
 // --- Initialization & Service Worker ---
 
 document.addEventListener('DOMContentLoaded', async () => {
+  const params = new URLSearchParams(window.location.search);
+  const viewParam = (params.get('view') || '').toLowerCase();
+  const sajParam = params.get('saj') || null;
+  const unitParam = params.get('unit') || 'All';
+  const editCompParam = params.get('editComp') ? Number(params.get('editComp')) : null;
+  const editPcParam = params.get('editPc') ? Number(params.get('editPc')) : null;
+
+  if (viewParam === 'overview' || viewParam === 'add-part') {
+    appState.standaloneView = viewParam;
+    document.body.classList.add('standalone-mode');
+  }
+
   initTheme();
   syncStickyHeaderHeight();
   window.addEventListener('resize', syncStickyHeaderHeight);
   setupEventListeners();
   setupPasteListener();
+  setupCrossTabSync();
 
-  // Register offline Service Worker on HTTPS (GitHub Pages)
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 
   const initRes = await UDH_DB.init();
-  refreshAllViews();
+  refreshAllViews(sajParam);
+
+  if (appState.standaloneView === 'overview') {
+    appState.activeTab = 'tab-project-overview';
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.toggle('active', c.id === 'tab-project-overview'));
+    if (UDH_DB.isLoaded && (sajParam || appState.currentSaj)) {
+      renderOverviewTab(sajParam || appState.currentSaj);
+    }
+  } else if (appState.standaloneView === 'add-part') {
+    if (UDH_DB.isLoaded && editCompParam) {
+      openEditPartById(editCompParam, editPcParam);
+    } else {
+      openAddPartTab(sajParam || appState.currentSaj, unitParam, null, null);
+    }
+  }
+
   if (initRes.loaded) {
     showToast(`✓ Connected to ${initRes.source}`);
   }
@@ -296,6 +398,14 @@ function renderStatusAndMetrics() {
     dot.className = 'status-dot online';
   }
 
+  const ovDot = document.getElementById('ovStatusDot');
+  const ovTxt = document.getElementById('ovStatusText');
+  if (ovDot && ovTxt) {
+    if (!UDH_DB.isLoaded) { ovDot.className = 'status-dot'; ovTxt.textContent = 'Not Connected'; }
+    else if (st.mode === 'direct-disk') { ovDot.className = 'status-dot online'; ovTxt.textContent = 'Auto-Save ON'; }
+    else { ovDot.className = st.isDirty ? 'status-dot dirty' : 'status-dot online'; ovTxt.textContent = st.isDirty ? 'Unsaved' : 'Manual Mode'; }
+  }
+
   document.getElementById('statProjects').textContent = st.stats.total_projects;
   document.getElementById('statComponents').textContent = st.stats.total_components;
   document.getElementById('statPhotos').textContent = st.stats.total_media;
@@ -312,8 +422,9 @@ function setupEventListeners() {
   const handleConnectFolder = async () => {
     try {
       const st = await UDH_DB.connectNewFolder();
-      appState.currentSaj = null;
-      refreshAllViews();
+      const urlSaj = new URLSearchParams(window.location.search).get('saj');
+      appState.currentSaj = urlSaj || null;
+      refreshAllViews(urlSaj);
       showToast(`✓ Connected directly to local folder (${st.stats.total_projects} projects, ${st.indexedFiles} media files)`);
     } catch (err) {
       if (err && err.name === 'AbortError') return;
@@ -324,8 +435,9 @@ function setupEventListeners() {
   const handleReconnectFolder = async () => {
     try {
       const st = await UDH_DB.reconnectSavedFolder();
-      appState.currentSaj = null;
-      refreshAllViews();
+      const urlSaj = new URLSearchParams(window.location.search).get('saj');
+      appState.currentSaj = urlSaj || null;
+      refreshAllViews(urlSaj);
       showToast(`✓ Reconnected to local folder (${st.indexedFiles} media files linked)`);
     } catch (err) {
       if (err && err.name === 'AbortError') return;
@@ -374,7 +486,13 @@ function setupEventListeners() {
 
   // Tabs
   document.querySelectorAll('.tab-btn').forEach(btn => {
-    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    btn.addEventListener('click', () => {
+      if (btn.dataset.tab === 'tab-project-overview') {
+        openOverviewInNewTab(appState.currentSaj);
+        return;
+      }
+      switchTab(btn.dataset.tab);
+    });
   });
 
   // Metrics quick jump
@@ -420,10 +538,9 @@ function setupEventListeners() {
   document.getElementById('galleryCategoryFilter').addEventListener('change', renderGallery);
   document.getElementById('datasheetSearchInput').addEventListener('input', renderDatasheetsTab);
 
-  // Dossier actions
+  // Dossier actions — Open Project Overview in a dedicated new browser tab!
   document.getElementById('openOverviewBtn').addEventListener('click', () => {
-    if (!appState.currentSaj) return showToast('Select an SAJ project first');
-    switchTab('tab-project-overview');
+    openOverviewInNewTab(appState.currentSaj);
   });
   document.getElementById('addComponentBtn').addEventListener('click', () => {
     openAddPartTab(appState.currentSaj, appState.currentUnit !== 'All' ? appState.currentUnit : 'All', null);
@@ -464,12 +581,41 @@ function setupEventListeners() {
     if (e.target.id === 'lightboxModal') closeModal('lightboxModal');
   });
 
-  // Overview Tab
-  document.getElementById('ovBackToDossierBtn').addEventListener('click', () => switchTab('tab-project-dossier'));
-  document.getElementById('ovSajSwitcher').addEventListener('change', (e) => {
-    if (e.target.value) { selectProject(e.target.value); renderOverviewTab(e.target.value); }
+  // Overview Tab (Standalone + Integrated)
+  document.getElementById('ovThemeToggleBtn').addEventListener('click', toggleTheme);
+  document.getElementById('addThemeToggleBtn').addEventListener('click', toggleTheme);
+  document.getElementById('ovBackToDossierBtn').addEventListener('click', () => {
+    if (appState.standaloneView === 'overview') {
+      if (window.opener && !window.opener.closed) {
+        window.close();
+        return;
+      }
+      const url = new URL(window.location.href);
+      url.search = appState.currentSaj ? `?saj=${encodeURIComponent(appState.currentSaj)}` : '';
+      window.location.href = url.toString();
+    } else {
+      switchTab('tab-project-dossier');
+    }
   });
-  document.getElementById('ovAddPartBtn').addEventListener('click', () => openAddPartTab(appState.currentSaj, 'All', null));
+  document.getElementById('ovSajSwitcher').addEventListener('change', (e) => {
+    if (e.target.value) {
+      selectProject(e.target.value);
+      renderOverviewTab(e.target.value);
+      if (appState.standaloneView === 'overview' && window.history && window.history.replaceState) {
+        const url = new URL(window.location.href);
+        url.searchParams.set('view', 'overview');
+        url.searchParams.set('saj', e.target.value);
+        window.history.replaceState({}, '', url.toString());
+      }
+    }
+  });
+  document.getElementById('ovAddPartBtn').addEventListener('click', () => {
+    if (appState.standaloneView === 'overview') {
+      openAddPartInNewTab(appState.currentSaj, 'All');
+    } else {
+      openAddPartTab(appState.currentSaj, 'All', null);
+    }
+  });
   document.getElementById('ovExportCsvBtn').addEventListener('click', exportCurrentProjectToCsv);
   document.getElementById('openAddUnitModalBtn').addEventListener('click', () => openUnitModal(null));
   document.getElementById('closeUnitModalBtn').addEventListener('click', () => closeModal('unitModalBackdrop'));
@@ -510,7 +656,16 @@ function setupEventListeners() {
     }
   });
   document.getElementById('addSubstituteRowBtn').addEventListener('click', () => addSubstituteRow());
-  document.getElementById('addPartCancelBtn').addEventListener('click', () => switchTab('tab-project-dossier'));
+  document.getElementById('addPartCancelBtn').addEventListener('click', () => {
+    if (appState.standaloneView === 'add-part') {
+      if (window.opener && !window.opener.closed) { window.close(); return; }
+      const url = new URL(window.location.href);
+      url.search = appState.currentSaj ? `?saj=${encodeURIComponent(appState.currentSaj)}` : '';
+      window.location.href = url.toString();
+    } else {
+      switchTab('tab-project-dossier');
+    }
+  });
   document.getElementById('addPartSaveAnotherBtn').addEventListener('click', () => submitAddPartForm(true));
   document.getElementById('addPartSaveBtn').addEventListener('click', () => submitAddPartForm(false));
 
@@ -1010,6 +1165,9 @@ function renderOverviewTab(saj) {
   document.getElementById('ovSajSwitcher').value = dossier.saj;
   document.getElementById('ovHeaderSaj').textContent = `SAJ ${dossier.saj}`;
   document.getElementById('ovHeaderName').textContent = dossier.project_name || `Project ${dossier.saj}`;
+  if (appState.standaloneView === 'overview') {
+    document.title = `SAJ ${dossier.saj} Overview — Ultimate Database Hunter`;
+  }
   document.getElementById('ovHeaderSub').textContent = [dossier.client_customer, dossier.city, dossier.remarks].filter(Boolean).join(' • ');
 
   renderOverviewUnits(dossier.units || []);
@@ -1059,7 +1217,7 @@ function renderOverviewUnits(units) {
       ${u.notes ? `<div style="font-size:11px;color:var(--text-muted);font-style:italic;">${escapeHtml(u.notes)}</div>` : ''}
       <div class="unit-box-footer">
         <button class="btn btn-secondary btn-sm" onclick="openUnitModal('${escapeJs(u.unit_label)}')">✏️ Edit Specs</button>
-        <button class="btn btn-primary btn-sm" onclick="openAddPartTab('${escapeJs(appState.currentSaj)}','${escapeJs(u.unit_label)}',null)">➕ Add Part</button>
+        <button class="btn btn-primary btn-sm" onclick="appState.standaloneView==='overview'?openAddPartInNewTab('${escapeJs(appState.currentSaj)}','${escapeJs(u.unit_label)}'):openAddPartTab('${escapeJs(appState.currentSaj)}','${escapeJs(u.unit_label)}',null)">➕ Add Part</button>
       </div>
     `;
     frag.appendChild(box);
@@ -1245,6 +1403,10 @@ function openAddPartTab(saj, unitLabel = 'All', editComp = null, editPcId = null
 }
 
 function openEditPartById(compId, pcId = null) {
+  if (appState.standaloneView === 'overview') {
+    openAddPartInNewTab(appState.currentSaj, 'All', compId, pcId);
+    return;
+  }
   const detail = UDH_DB.getComponentDetail(compId);
   if (!detail) return showToast('Component not found');
   let targetSaj = appState.currentSaj;
@@ -1440,11 +1602,17 @@ async function submitAddPartForm(addAnother = false) {
       });
     }
 
+    broadcastCrossTab('db_updated', { saj: res.saj });
     refreshAllViews(res.saj);
     const savedNote = UDH_DB.mode === 'direct-disk' ? 'written directly to disk!' : 'staged — click Save JSON';
     showToast(`✓ Saved "${materialName}" to SAJ ${res.saj} (${savedNote})`);
-    if (addAnother) openAddPartTab(res.saj, payload.unit_label, null, null);
-    else switchTab('tab-project-dossier');
+    if (addAnother) {
+      openAddPartTab(res.saj, payload.unit_label, null, null);
+    } else if (appState.standaloneView === 'add-part') {
+      if (window.opener && !window.opener.closed) setTimeout(() => window.close(), 600);
+    } else {
+      switchTab('tab-project-dossier');
+    }
   } catch (err) {
     alert('Save failed: ' + err.message);
   }
@@ -1523,6 +1691,7 @@ async function handleNewProjectSubmit(e) {
     });
     closeModal('projectModal');
     document.getElementById('projectForm').reset();
+    broadcastCrossTab('db_updated', { saj: res.saj });
     refreshAllViews(res.saj);
     showToast(`✓ Project SAJ ${res.saj} saved to disk`);
   } catch (err) {
@@ -1538,6 +1707,7 @@ async function handleRouteChartImport() {
     closeModal('routeImportModal');
     document.getElementById('routePasteTextarea').value = '';
     document.getElementById('routeCsvFileInput').value = '';
+    broadcastCrossTab('db_updated', {});
     refreshAllViews();
     showToast(`✓ Route Chart merged to disk: +${res.projectsAdded} projects, +${res.unitsAdded} units`);
   } catch (err) {
@@ -1549,6 +1719,7 @@ async function promptAssignSap(compId) {
   const sap = prompt('Enter 7-digit SAP Material # for this component:');
   if (!sap || !sap.trim()) return;
   await UDH_DB.saveProjectComponent({ saj: appState.currentSaj || 'GENERAL', component_id: compId, sap_number: sap.trim() });
+  broadcastCrossTab('db_updated', { saj: appState.currentSaj });
   refreshAllViews(appState.currentSaj);
   showToast('✓ SAP# saved to disk');
 }
@@ -1556,6 +1727,7 @@ async function promptAssignSap(compId) {
 async function deleteProjectComponent(pcId) {
   if (!confirm('Remove this component from the current SAJ project?')) return;
   await UDH_DB.deleteProjectComponent(pcId);
+  broadcastCrossTab('db_updated', { saj: appState.currentSaj });
   refreshAllViews(appState.currentSaj);
   showToast('🗑️ Component removed and saved');
 }
@@ -1596,6 +1768,7 @@ async function saveUnitSpecification() {
       notes: document.getElementById('unitInputNotes').value.trim()
     });
     closeModal('unitModalBackdrop');
+    broadcastCrossTab('db_updated', { saj: appState.currentSaj });
     refreshAllViews(appState.currentSaj);
     showToast('✓ Unit specification saved to disk');
   } catch (err) {
@@ -1618,6 +1791,7 @@ async function handlePdfUpload(file) {
     });
     document.getElementById('pdfCaptionInput').value = '';
     document.getElementById('pdfFileInput').value = '';
+    broadcastCrossTab('db_updated', { saj: appState.currentSaj });
     refreshAllViews(appState.currentSaj);
     showToast(res.writtenToDisk ? `✓ Saved original PDF to data/${res.file_path}` : `✓ Attached ${file.name} (manual mode)`);
   } catch (err) {
@@ -1628,6 +1802,7 @@ async function handlePdfUpload(file) {
 async function deleteMediaItem(mediaId) {
   if (!confirm('Remove this attachment link from database.json? (The file in data/media/ is kept safe on disk.)')) return;
   await UDH_DB.deleteMedia(mediaId);
+  broadcastCrossTab('db_updated', { saj: appState.currentSaj });
   refreshAllViews(appState.currentSaj);
   showToast('🗑️ Attachment unlinked from database.json');
 }
@@ -1687,6 +1862,7 @@ async function handleQuickPasteToDossier(file) {
     entity_id: target.component_id,
     caption
   });
+  broadcastCrossTab('db_updated', { saj: appState.currentSaj });
   refreshAllViews(appState.currentSaj);
   showToast(res.writtenToDisk ? `✓ Saved full-resolution PNG to data/${res.file_path}` : '✓ Photo attached');
 }

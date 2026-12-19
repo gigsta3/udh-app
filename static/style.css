@@ -454,3 +454,37 @@ body.theme-dark .filter-pill.active { color: #0f172a; }
 .text-right { text-align: right; }
 .text-muted { color: var(--text-muted); }
 .hidden { display: none !important; }
+
+/* Standalone Browser Tab Mode (?view=overview / ?view=add-part) */
+body.standalone-mode .app-header,
+body.standalone-mode .metrics-ribbon,
+body.standalone-mode .view-tabs {
+  display: none !important;
+}
+body.standalone-mode .app-main {
+  padding-top: 12px;
+}
+body.standalone-mode .ov-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  box-shadow: var(--shadow-sm);
+  margin: -12px -20px 14px -20px;
+  border-radius: 0;
+  border-left: none;
+  border-right: none;
+  border-top: none;
+  padding: 10px 18px;
+}
+.ov-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--badge-bg);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}

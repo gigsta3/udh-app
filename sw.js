@@ -1,4 +1,4 @@
-const CACHE_NAME = 'udh-shell-v2';
+const CACHE_NAME = 'udh-shell-v3';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -34,6 +34,6 @@ self.addEventListener('fetch', (event) => {
         }
         return resp;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() => caches.match(event.request, { ignoreSearch: true }).then((m) => m || caches.match('./index.html')))
   );
 });
