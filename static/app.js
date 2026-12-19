@@ -29,6 +29,28 @@ function makeCopyBadge(cls, copyValue, toastMsg, titleText, displayText = null) 
   return `<span class="badge ${cls} copy-pill" title="${escapeHtml(titleText || ('Click to copy: ' + rawVal))}" onclick="event.stopPropagation();copyToClipboard('${jsVal}', '${jsMsg}')">${escapeHtml(label)}</span>`;
 }
 
+// Measures the pinned areas of the dossier so the filter bar and table can be sized to fit the screen
+function syncDossierStickyVars() {
+  const root = document.documentElement.style;
+  const header = document.querySelector('.app-header');
+  const top = document.querySelector('.dossier-sticky-top');
+  const bar = document.querySelector('#tab-project-dossier .table-toolbar');
+  if (header) root.setProperty('--app-header-h', header.offsetHeight + 'px');
+  if (top) root.setProperty('--dossier-sticky-h', top.offsetHeight + 'px');
+  if (bar) root.setProperty('--table-toolbar-h', bar.offsetHeight + 'px');
+}
+
+function observeDossierStickyHeights() {
+  syncDossierStickyVars();
+  window.addEventListener('resize', syncDossierStickyVars);
+  if (typeof ResizeObserver === 'undefined') return;
+  const ro = new ResizeObserver(syncDossierStickyVars);
+  ['.app-header', '.dossier-sticky-top', '#tab-project-dossier .table-toolbar'].forEach((sel) => {
+    const el = document.querySelector(sel);
+    if (el) ro.observe(el);
+  });
+}
+
 function syncStickyHeaderHeight() {
   const header = document.querySelector('.app-header');
   if (header) {
@@ -58,6 +80,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initTheme();
   syncStickyHeaderHeight();
   window.addEventListener('resize', syncStickyHeaderHeight);
+  observeDossierStickyHeights();
   setupEventListeners();
   loadServerStatus();
   loadProjects();

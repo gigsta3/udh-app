@@ -1741,3 +1741,21 @@ html.theme-dark .datasheet-pill-link {
   background: rgba(239, 68, 68, 0.2);
   border-color: rgba(248, 113, 113, 0.4);
 }
+
+
+/* ---- Dossier: keep the "Filter parts" bar pinned and let only the table rows scroll ----
+   The heights below are measured by app.js (observeDossierStickyHeights). */
+#tab-project-dossier .table-card {
+  overflow: clip; /* keeps rounded corners but, unlike "hidden", lets the toolbar stay sticky */
+}
+#tab-project-dossier .table-toolbar {
+  position: sticky;
+  top: calc(var(--app-header-h, 66px) + var(--dossier-sticky-h, 150px));
+  z-index: 30;
+  background-color: var(--bg-card);
+}
+#tab-project-dossier .table-responsive {
+  /* fill exactly the screen that is left once the header, project banner, unit filters and filter bar are pinned */
+  max-height: calc(100vh - var(--app-header-h, 66px) - var(--dossier-sticky-h, 150px) - var(--table-toolbar-h, 56px) - 20px);
+  min-height: 220px;
+}
