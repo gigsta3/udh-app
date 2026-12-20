@@ -417,6 +417,13 @@ async function selectProject(saj) {
   appState.currentSaj = saj;
   appState.currentUnit = 'All';
 
+  // keep the address bar in step with the selected project (no extra history entries)
+  try {
+    const u = new URL(window.location.href);
+    u.searchParams.set('saj', saj);
+    window.history.replaceState(null, '', u.toString());
+  } catch (e) { /* address bar update is cosmetic */ }
+
   document.querySelectorAll('.project-item').forEach(el => {
     el.classList.toggle('active', el.dataset.saj === saj);
   });
