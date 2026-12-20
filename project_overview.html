@@ -548,6 +548,17 @@
       letter-spacing: 0.3px;
     }
 
+    /* KPI counters sit in the card header, next to the title */
+    .ov-header-with-kpis { flex-wrap: wrap; justify-content: flex-start; }
+    .ov-header-with-kpis .ov-card-actions { margin-left: auto; }
+    .ov-header-with-kpis .readiness-kpi-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; margin: 0; flex: 1 1 auto; justify-content: flex-start;
+    }
+    .ov-header-with-kpis .kpi-card { padding: 4px 10px; gap: 8px; }
+    .ov-header-with-kpis .kpi-icon { font-size: 16px; }
+    .ov-header-with-kpis .kpi-val { font-size: 15px; }
+    .ov-header-with-kpis .kpi-label { font-size: 9.5px; letter-spacing: 0.2px; }
+
     .kpi-success { border-left: 4px solid var(--success); }
     .kpi-warning { border-left: 4px solid var(--warning); }
     .kpi-danger  { border-left: 4px solid var(--danger); }
@@ -1016,12 +1027,41 @@
 
     <!-- CARD 3: Parts Saturation & Commercial Readiness -->
     <section class="ov-card" id="cardSaturationSection">
-      <div class="ov-card-header">
+      <div class="ov-card-header ov-header-with-kpis">
         <div class="ov-card-title-group">
           <span class="ov-card-icon">📊</span>
           <h2 class="ov-card-title">Parts Saturation &amp; Commercial Readiness</h2>
-          <span class="ov-card-tag" id="readinessScoreTag">0% Ready</span>
         </div>
+      <div class="readiness-kpi-bar">
+        <div class="kpi-card kpi-primary">
+          <span class="kpi-icon">⚙️</span>
+          <div>
+            <div class="kpi-val" id="kpiTotalParts">0</div>
+            <div class="kpi-label">Logged Components</div>
+          </div>
+        </div>
+        <div class="kpi-card kpi-success">
+          <span class="kpi-icon">✅</span>
+          <div>
+            <div class="kpi-val" id="kpiReadyToQuote">0</div>
+            <div class="kpi-label">Ready to Quote (Full ERP &amp; Price)</div>
+          </div>
+        </div>
+        <div class="kpi-card kpi-warning">
+          <span class="kpi-icon">⚠️</span>
+          <div>
+            <div class="kpi-val" id="kpiMissingSap">0</div>
+            <div class="kpi-label">Missing SAP# (Needs ERP Code)</div>
+          </div>
+        </div>
+        <div class="kpi-card kpi-danger">
+          <span class="kpi-icon">🛑</span>
+          <div>
+            <div class="kpi-val" id="kpiNeedsPrice">0</div>
+            <div class="kpi-label">Needs Pricing (Unquoted)</div>
+          </div>
+        </div>
+      </div>
         <div class="ov-card-actions">
           <button id="addPartToSajBtn2" class="btn btn-primary btn-sm">
             ➕ Add Component
@@ -1029,64 +1069,7 @@
         </div>
       </div>
       <div class="ov-card-body">
-        <!-- Readiness KPI Mini-Cards -->
-        <div class="readiness-kpi-bar">
-          <div class="kpi-card kpi-primary">
-            <span class="kpi-icon">⚙️</span>
-            <div>
-              <div class="kpi-val" id="kpiTotalParts">0</div>
-              <div class="kpi-label">Logged Components</div>
-            </div>
-          </div>
-          <div class="kpi-card kpi-success">
-            <span class="kpi-icon">✅</span>
-            <div>
-              <div class="kpi-val" id="kpiReadyToQuote">0</div>
-              <div class="kpi-label">Ready to Quote (Full ERP &amp; Price)</div>
-            </div>
-          </div>
-          <div class="kpi-card kpi-warning">
-            <span class="kpi-icon">⚠️</span>
-            <div>
-              <div class="kpi-val" id="kpiMissingSap">0</div>
-              <div class="kpi-label">Missing SAP# (Needs ERP Code)</div>
-            </div>
-          </div>
-          <div class="kpi-card kpi-danger">
-            <span class="kpi-icon">🛑</span>
-            <div>
-              <div class="kpi-val" id="kpiNeedsPrice">0</div>
-              <div class="kpi-label">Needs Pricing (Unquoted)</div>
-            </div>
-          </div>
-        </div>
 
-        <!-- Visual Saturation Progress Bar -->
-        <div class="saturation-progress-wrapper">
-          <div class="progress-labels">
-            <span>Quotation Commercial Saturation</span>
-            <span id="saturationPercentText">0% Complete</span>
-          </div>
-          <div class="progress-track">
-            <div class="progress-fill-ready" id="barFillReady" style="width: 0%;" title="Ready to Quote"></div>
-            <div class="progress-fill-sap-gap" id="barFillSapGap" style="width: 0%;" title="Missing SAP# Gap"></div>
-            <div class="progress-fill-price-gap" id="barFillPriceGap" style="width: 0%;" title="Missing Price Gap"></div>
-          </div>
-          <div class="progress-legend">
-            <div class="legend-item">
-              <span class="legend-color" style="background:#10b981;"></span>
-              <span>Fully Ready to Quote</span>
-            </div>
-            <div class="legend-item">
-              <span class="legend-color" style="background:#f59e0b;"></span>
-              <span>Needs SAP#</span>
-            </div>
-            <div class="legend-item">
-              <span class="legend-color" style="background:#ef4444;"></span>
-              <span>Needs Pricing</span>
-            </div>
-          </div>
-        </div>
 
         <!-- Filter Toolbar -->
         <div class="parts-toolbar">
@@ -1655,9 +1638,9 @@
             </div>
             ${doc.caption ? `<div class="pdf-doc-caption">"${escapeHtml(doc.caption)}"</div>` : ''}
             <div class="pdf-doc-actions">
-              <button class="btn btn-primary btn-sm" style="font-size:11.5px; padding:3px 8px;" onclick="openPdfViewer('${escapeJsString(viewUrl)}', '${escapeJsString(doc.file_name)}')">
+              <a href="${escapeHtml(viewUrl)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="font-size:11.5px; padding:3px 8px; text-decoration:none;">
                 👁️ View PDF${openPage ? ` (p.${openPage})` : ''}
-              </button>
+              </a>
               <button class="btn btn-secondary btn-sm" style="font-size:11.5px; padding:3px 8px;" title="Optional: choose which page this PDF opens at" onclick="editPdfPage(${doc.id}, ${openPage})">
                 📍 ${openPage ? 'Change page' : 'Set page'}
               </button>
@@ -1805,17 +1788,7 @@
       document.getElementById('kpiMissingSap').textContent = missingSapCount;
       document.getElementById('kpiNeedsPrice').textContent = unpricedCount;
 
-      // Calculate Percentages
-      const readyPct = total > 0 ? Math.round((readyCount / total) * 100) : 0;
-      const sapGapPct = total > 0 ? Math.round((missingSapCount / total) * 100) : 0;
-      const priceGapPct = total > 0 ? Math.round((unpricedCount / total) * 100) : 0;
 
-      document.getElementById('readinessScoreTag').textContent = `${readyPct}% Commercial Ready`;
-      document.getElementById('saturationPercentText').textContent = `${readyPct}% Ready (${readyCount} / ${total} parts)`;
-
-      document.getElementById('barFillReady').style.width = `${readyPct}%`;
-      document.getElementById('barFillSapGap').style.width = `${Math.min(100 - readyPct, sapGapPct)}%`;
-      document.getElementById('barFillPriceGap').style.width = `${Math.min(100 - readyPct - sapGapPct, priceGapPct)}%`;
 
       // Update filter pill counters
       document.getElementById('pillFilterAll').textContent = `All Parts (${total})`;
