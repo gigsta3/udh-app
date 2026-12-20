@@ -575,14 +575,30 @@
       margin-bottom: 0;
       padding: 8px 0 10px;
     }
-    .quick-parts-wrap { overflow: visible; max-height: none; }
+    /* The list scrolls in its own box (sized to the window); the page scrolls separately */
+    .quick-parts-wrap {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      max-height: calc(100vh - var(--ov-app-h, 64px) - var(--ov-card-h, 56px) - var(--ov-toolbar-h, 48px) - 60px);   /* 60px = card padding + a little breathing room */
+      min-height: 220px;
+    }
     .quick-parts-table thead th {
       position: sticky;
-      top: calc(var(--ov-app-h, 64px) + var(--ov-card-h, 56px) + var(--ov-toolbar-h, 48px));
-      z-index: 43;
+      top: 0;
+      z-index: 5;
       background: linear-gradient(var(--badge-bg), var(--badge-bg)), var(--bg-card);
     }
 
+    /* Search box with clear (X) button */
+    .parts-search-wrap { position: relative; flex: 1 1 auto; }
+    .parts-search-wrap .parts-filter-search { width: 100%; min-width: 0; box-sizing: border-box; padding: 8px 34px 8px 12px; font-size: 13.5px; }
+    .parts-search-clear {
+      position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+      width: 24px; height: 24px; border: 0; border-radius: 50%;
+      background: transparent; color: var(--text-muted); font-size: 13px; line-height: 1; cursor: pointer;
+    }
+    .parts-search-clear:hover { background: var(--badge-bg); color: var(--text-heading); }
+    .parts-search-clear[hidden] { display: none; }
     .kpi-success { border-left: 4px solid var(--success); }
     .kpi-warning { border-left: 4px solid var(--warning); }
     .kpi-danger  { border-left: 4px solid var(--danger); }
@@ -1053,8 +1069,8 @@
     <section class="ov-card" id="cardSaturationSection">
       <div class="ov-card-header ov-header-with-kpis">
         <div class="ov-card-title-group">
-          <span class="ov-card-icon">📊</span>
-          <h2 class="ov-card-title">Parts Saturation &amp; Commercial Readiness</h2>
+          <span class="ov-card-icon">📋</span>
+          <h2 class="ov-card-title">Materials List</h2>
         </div>
       <div class="readiness-kpi-bar">
         <div class="kpi-card kpi-primary">
@@ -1097,13 +1113,10 @@
 
         <!-- Filter Toolbar -->
         <div class="parts-toolbar">
-          <div class="filter-pills-group" id="partsFilterPills">
-            <button class="filter-pill active" data-filter="all" id="pillFilterAll">All Parts (0)</button>
-            <button class="filter-pill" data-filter="missing-sap" id="pillFilterMissingSap">⚠️ Missing SAP# (0)</button>
-            <button class="filter-pill" data-filter="unpriced" id="pillFilterUnpriced">🛑 Unpriced Only (0)</button>
-            <button class="filter-pill" data-filter="ready" id="pillFilterReady">✅ Ready to Quote (0)</button>
+          <div class="parts-search-wrap">
+            <input type="text" id="partsSearchFilterInput" class="parts-filter-search" placeholder="🔍 Search parts in this SAJ..." autocomplete="off">
+            <button type="button" id="partsSearchClearBtn" class="parts-search-clear" title="Clear search" aria-label="Clear search" hidden>✕</button>
           </div>
-          <input type="text" id="partsSearchFilterInput" class="parts-filter-search" placeholder="🔍 Search parts in this SAJ...">
         </div>
 
         <!-- Quick Parts Table -->
@@ -1444,21 +1457,19 @@
         }
       });
 
-      // Filter pills in Card 3
-      document.querySelectorAll('#partsFilterPills .filter-pill').forEach(btn => {
-        btn.addEventListener('click', () => {
-          document.querySelectorAll('#partsFilterPills .filter-pill').forEach(b => b.classList.remove('active'));
-          btn.classList.add('active');
-          state.activeFilter = btn.dataset.filter;
-          renderQuickPartsTable();
-        });
-      });
-
-      // Search filter in Card 3
-      document.getElementById('partsSearchFilterInput').addEventListener('input', (e) => {
-        state.searchQuery = e.target.value.toLowerCase().trim();
+      // Search box in the Materials List card (with an X to clear it)
+      const partsSearch = document.getElementById('partsSearchFilterInput');
+      const partsClear = document.getElementById('partsSearchClearBtn');
+      const applyPartsSearch = () => {
+        state.searchQuery = partsSearch.value.toLowerCase().trim();
+        partsClear.hidden = partsSearch.value === '';
         renderQuickPartsTable();
+      };
+      partsSearch.addEventListener('input', applyPartsSearch);
+      partsSearch.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && partsSearch.value) { partsSearch.value = ''; applyPartsSearch(); }
       });
+      partsClear.addEventListener('click', () => { partsSearch.value = ''; applyPartsSearch(); partsSearch.focus(); });
     }
 
     // --- Load Projects ---
@@ -1813,12 +1824,6 @@
       document.getElementById('kpiNeedsPrice').textContent = unpricedCount;
 
 
-
-      // Update filter pill counters
-      document.getElementById('pillFilterAll').textContent = `All Parts (${total})`;
-      document.getElementById('pillFilterMissingSap').textContent = `⚠️ Missing SAP# (${missingSapCount})`;
-      document.getElementById('pillFilterUnpriced').textContent = `🛑 Unpriced Only (${unpricedCount})`;
-      document.getElementById('pillFilterReady').textContent = `✅ Ready to Quote (${readyCount})`;
 
       renderQuickPartsTable();
     }
