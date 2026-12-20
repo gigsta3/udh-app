@@ -559,6 +559,30 @@
     .ov-header-with-kpis .kpi-val { font-size: 15px; }
     .ov-header-with-kpis .kpi-label { font-size: 9.5px; letter-spacing: 0.2px; }
 
+    /* ---- Parts card: header, filter bar and column titles stay pinned while the page scrolls ---- */
+    .ov-card:has(.ov-header-with-kpis) { overflow: clip; }
+    .ov-header-with-kpis {
+      position: sticky;
+      top: var(--ov-app-h, 64px);
+      z-index: 45;
+      background: linear-gradient(var(--badge-bg), var(--badge-bg)), var(--bg-card);
+    }
+    .ov-card:has(.ov-header-with-kpis) .parts-toolbar {
+      position: sticky;
+      top: calc(var(--ov-app-h, 64px) + var(--ov-card-h, 56px));
+      z-index: 44;
+      background-color: var(--bg-card);
+      margin-bottom: 0;
+      padding: 8px 0 10px;
+    }
+    .quick-parts-wrap { overflow: visible; max-height: none; }
+    .quick-parts-table thead th {
+      position: sticky;
+      top: calc(var(--ov-app-h, 64px) + var(--ov-card-h, 56px) + var(--ov-toolbar-h, 48px));
+      z-index: 43;
+      background: linear-gradient(var(--badge-bg), var(--badge-bg)), var(--bg-card);
+    }
+
     .kpi-success { border-left: 4px solid var(--success); }
     .kpi-warning { border-left: 4px solid var(--warning); }
     .kpi-danger  { border-left: 4px solid var(--danger); }
@@ -1083,7 +1107,7 @@
         </div>
 
         <!-- Quick Parts Table -->
-        <div class="table-responsive" style="max-height: 480px; overflow-y: auto;">
+        <div class="table-responsive quick-parts-wrap">
           <table class="quick-parts-table">
             <thead>
               <tr>
@@ -2126,6 +2150,30 @@
       if (!str) return '';
       return String(str).replace(/'/g, "\\'").replace(/"/g, '\\"');
     }
+  
+    // Keep the pinned parts-card header/filter bar/column titles stacked correctly on any screen size
+    (function syncOverviewSticky() {
+      const root = document.documentElement;
+      const measure = () => {
+        const app = document.querySelector('.overview-header');
+        const hdr = document.querySelector('.ov-header-with-kpis');
+        const bar = document.querySelector('.parts-toolbar');
+        if (app) root.style.setProperty('--ov-app-h', app.getBoundingClientRect().height + 'px');
+        if (hdr) root.style.setProperty('--ov-card-h', hdr.getBoundingClientRect().height + 'px');
+        if (bar) root.style.setProperty('--ov-toolbar-h', bar.getBoundingClientRect().height + 'px');
+      };
+      const start = () => {
+        measure();
+        if (window.ResizeObserver) {
+          const ro = new ResizeObserver(measure);
+          ['.overview-header', '.ov-header-with-kpis', '.parts-toolbar'].forEach(sel => {
+            const el = document.querySelector(sel); if (el) ro.observe(el);
+          });
+        }
+        window.addEventListener('resize', measure);
+      };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+    })();
   </script>
 </body>
 </html>
