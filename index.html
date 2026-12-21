@@ -22,7 +22,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,300;0,400;0,500;0,700;1,400&family=Roboto+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <script src="static/udh_backend.js"></script>
   <script src="static/ui_tweaks.js" defer></script>
-  <link rel="stylesheet" href="static/style.css?v=16">
+  <link rel="stylesheet" href="static/style.css?v=17">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🗄️</text></svg>">
 </head>
 <body>
@@ -112,6 +112,9 @@
     </button>
     <button class="tab-btn" data-tab="tab-substitutes">
       🔄 Substitute Lineage
+    </button>
+    <button class="tab-btn" data-tab="tab-alternatives">
+      🕸️ Parts & Alternatives
     </button>
   </nav>
 
@@ -300,6 +303,26 @@
       </div>
     </section>
 
+    <!-- TAB 5: PARTS & ALTERNATIVES (encode a part and its forward alternatives) -->
+    <section id="tab-alternatives" class="tab-content">
+      <div class="alt-layout">
+        <aside class="alt-side">
+          <div class="alt-side-head">
+            <strong>Parts</strong>
+            <button type="button" class="btn btn-secondary btn-sm" id="altNewPartBtn">+ New part</button>
+          </div>
+          <div class="alt-search-wrap">
+            <input type="text" id="altSearchInput" placeholder="Search name, part # or SAP#…" autocomplete="off">
+            <button type="button" id="altSearchClear" class="alt-search-clear" style="display:none" title="Clear">✕</button>
+          </div>
+          <div id="altPartList" class="alt-list"><div class="alt-empty">Loading…</div></div>
+        </aside>
+        <div class="alt-main">
+          <div id="altDetail"><div class="alt-empty">Pick a part on the left to see or encode its alternatives.<br>Alternatives go forward only: A → B, C → D → E …</div></div>
+        </div>
+      </div>
+    </section>
+
   </main>
 
   <!-- MODAL: COMPONENT DETAILS -->
@@ -453,6 +476,62 @@
     </div>
   </div>
 
+  <!-- MODAL: ADD / EDIT ALTERNATIVE LINK -->
+  <div class="modal-backdrop" id="altLinkModal">
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h3 id="altModalTitle">➕ Add alternative</h3>
+        <button type="button" class="modal-close-btn" id="altCloseBtn">✕</button>
+      </div>
+      <form id="altLinkForm">
+        <div class="modal-body">
+          <div id="altPickBlock">
+            <div class="form-group">
+              <label>Find the alternative part in the catalog:</label>
+              <input type="text" id="altPickInput" placeholder="name, part # or SAP#…" autocomplete="off">
+            </div>
+            <div id="altPickResults" class="alt-pick-list"></div>
+            <div id="altPicked" class="alt-picked"></div>
+            <details id="altNewBlock" class="alt-new">
+              <summary>Not in the catalog yet? Create it here</summary>
+              <div class="form-group"><label>Name:</label><input type="text" id="altNewName"></div>
+              <div class="form-group"><label>Part #:</label><input type="text" id="altNewPart"></div>
+              <div class="form-group"><label>SAP#:</label><input type="text" id="altNewSap"></div>
+            </details>
+          </div>
+          <div class="form-group"><label>Relation:</label><select id="altRelation"></select></div>
+          <div class="form-group"><label>Note:</label><textarea id="altNotes" rows="2" placeholder="e.g. valid from 2019 production, needs new bracket…"></textarea></div>
+          <div class="form-group"><label>Reference / source (optional):</label><input type="text" id="altSource"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="altCancelBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: NEW PART -->
+  <div class="modal-backdrop" id="altNewPartModal">
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h3>🆕 New part</h3>
+        <button type="button" class="modal-close-btn" id="npCloseBtn">✕</button>
+      </div>
+      <form id="npForm">
+        <div class="modal-body">
+          <div class="form-group"><label>Name:</label><input type="text" id="npName"></div>
+          <div class="form-group"><label>Part #:</label><input type="text" id="npPart"></div>
+          <div class="form-group"><label>SAP#:</label><input type="text" id="npSap"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="npCancelBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary">Add part</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL: IMAGE LIGHTBOX -->
   <div class="lightbox-backdrop" id="lightboxModal">
     <div class="lightbox-content">
@@ -462,5 +541,6 @@
     </div>
   </div>
   <script src="static/app.js?v=16"></script>
+  <script src="static/alternatives.js?v=1"></script>
 </body>
 </html>

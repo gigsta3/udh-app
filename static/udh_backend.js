@@ -576,7 +576,7 @@
       for (const s of subsBy.get(key) || []) {
         const sc = compById.get(str(s.substitute_component_id).trim());
         if (sc) subsList.push({
-          sub_material_name: sc.material_name, sub_part_number: sc.oem_part_number, sub_sap_number: sc.sap_number,
+          sub_id: sc.id, sub_material_name: sc.material_name, sub_part_number: sc.oem_part_number, sub_sap_number: sc.sap_number,
           sub_source: s.reference_source, relation_type: s.relation_type
         });
       }
@@ -891,6 +891,148 @@
     return ok({ count: out.length, datasheets: out });
   }
 
+  // ---------- Parts & Alternatives (a one-way "web": A -> B, C ; B -> D ; D -> E ...) ----------
+  const badRequest = (msg) => ({ status: 400, json: { status: 'error', message: msg } });
+  const partBrief = (c) => ({
+    id: c.id, material_name: c.material_name || '', oem_part_number: c.oem_part_number || '',
+    sap_number: c.sap_number || '', category: c.category || ''
+  });
+
+  // Is `target` reachable by following original -> substitute links starting at `start`?
+  function reachable(db, start, target) {
+    const seen = new Set(); const stack = [str(start).trim()]; const goal = str(target).trim();
+    while (stack.length) {
+      const cur = stack.pop();
+      if (cur === goal) return true;
+      if (seen.has(cur)) continue; seen.add(cur);
+      for (const e of db.substitutes) if (str(e.original_component_id).trim() === cur) stack.push(str(e.substitute_component_id).trim());
+    }
+    return false;
+  }
+
+  async function routeLineage(idStr) {
+    const id = parseInt(trim(idStr), 10);
+    if (Number.isNaN(id)) return notFound('Invalid component id');
+    const db = await readDb();
+    const root = findComponent(db, id);
+    if (!root) return notFound('Component not found');
+    const MAX_DEPTH = 15, MAX_NODES = 400; let nodes = 0;
+    const edgeInfo = (e) => ({ relation_type: e.relation_type || '', notes: e.modification_notes || '', reference_source: e.reference_source || '' });
+
+    const walk = (compId, forward, path) => {
+      const out = [];
+      for (const e of db.substitutes) {
+        const from = forward ? e.original_component_id : e.substitute_component_id;
+        const to = forward ? e.substitute_component_id : e.original_component_id;
+        if (!idEq(from, compId)) continue;
+        const c = findComponent(db, to); if (!c) continue;
+        const key = str(c.id).trim();
+        const node = { part: partBrief(c), edge: edgeInfo(e), edge_from: forward ? compId : c.id, edge_to: forward ? c.id : compId, children: [] };
+        if (++nodes > MAX_NODES || path.includes(key) || path.length >= MAX_DEPTH) { node.truncated = true; out.push(node); continue; }
+        node.children = walk(c.id, forward, path.concat(key));
+        out.push(node);
+      }
+      return out;
+    };
+
+    const rootKey = str(root.id).trim();
+    const used_in = db.project_components.filter((pc) => idEq(pc.component_id, root.id)).map((pc) => {
+      const pr = db.projects.find((x) => ci(x.saj, pc.saj));
+      return { saj: pc.saj, unit_label: pc.unit_label, quantity: pc.quantity, project_name: pr ? (pr.project_name || pr.name || '') : '' };
+    });
+    return ok({
+      part: partBrief(root), successors: walk(root.id, true, [rootKey]), predecessors: walk(root.id, false, [rootKey]), used_in
+    });
+  }
+
+  async function routeLinkSubstitute(p) {
+    return withLock(async () => {
+      const db = await readDb();
+      const orig = findComponent(db, p.original_component_id);
+      if (!orig) return notFound('Original part not found');
+
+      let sub = null; let created = false;
+      if (truthy(p.substitute_component_id)) {
+        sub = findComponent(db, p.substitute_component_id);
+        if (!sub) return notFound('Alternative part not found');
+      } else if (p.new_part && typeof p.new_part === 'object') {
+        const np = p.new_part;
+        const name = truthy(np.material_name) ? trim(np.material_name) : '';
+        const pn = truthy(np.oem_part_number) ? trim(np.oem_part_number) : '';
+        const sap = truthy(np.sap_number) ? trim(np.sap_number) : '';
+        if (!name && !pn && !sap) return badRequest('Enter a name, part number or SAP# for the new part.');
+        sub = db.components.find((c) => (sap && ci(c.sap_number, sap)) || (pn && ci(c.oem_part_number, pn))) || null;   // reuse if it already exists
+        if (!sub) {
+          sub = {
+            id: maxId(db.components) + 1, category: truthy(np.category) ? trim(np.category) : 'Elevator Spare',
+            material_name: name || (orig.material_name + ' (ALT)'), oem_part_number: pn, sap_number: sap,
+            base_price: null, currency: 'SAR', specifications: null
+          };
+          db.components.push(sub); created = true;
+        }
+      } else return badRequest('Choose an existing part or enter a new one.');
+
+      if (idEq(orig.id, sub.id)) return badRequest('A part cannot be its own alternative.');
+      if (db.substitutes.some((e) => idEq(e.original_component_id, orig.id) && idEq(e.substitute_component_id, sub.id))) {
+        return badRequest('This link already exists.');
+      }
+      if (reachable(db, sub.id, orig.id)) return badRequest('That would create a loop (the chain already leads back to the original part).');
+
+      db.substitutes.push({
+        original_component_id: orig.id, substitute_component_id: sub.id,
+        relation_type: truthy(p.relation_type) ? str(p.relation_type) : 'Alternative',
+        reference_source: truthy(p.reference_source) ? str(p.reference_source) : '',
+        modification_notes: truthy(p.notes) ? str(p.notes) : ''
+      });
+      await writeDb(db);
+      return ok({ status: 'ok', message: 'Linked', substitute_component_id: sub.id, created_new_part: created });
+    });
+  }
+
+  async function routeUnlinkSubstitute(p) {
+    return withLock(async () => {
+      const db = await readDb();
+      const before = db.substitutes.length;
+      db.substitutes = db.substitutes.filter((e) => !(idEq(e.original_component_id, p.original_component_id) && idEq(e.substitute_component_id, p.substitute_component_id)));
+      if (db.substitutes.length === before) return notFound('Link not found');
+      await writeDb(db);
+      return ok({ status: 'ok', message: 'Link removed' });
+    });
+  }
+
+  async function routeUpdateSubstitute(p) {
+    return withLock(async () => {
+      const db = await readDb();
+      const e = db.substitutes.find((x) => idEq(x.original_component_id, p.original_component_id) && idEq(x.substitute_component_id, p.substitute_component_id));
+      if (!e) return notFound('Link not found');
+      if (p.relation_type !== undefined) e.relation_type = str(p.relation_type);
+      if (p.notes !== undefined) e.modification_notes = str(p.notes);
+      if (p.reference_source !== undefined) e.reference_source = str(p.reference_source);
+      await writeDb(db);
+      return ok({ status: 'ok', message: 'Saved' });
+    });
+  }
+
+  async function routeCreatePart(p) {
+    return withLock(async () => {
+      const db = await readDb();
+      const name = truthy(p.material_name) ? trim(p.material_name) : '';
+      const pn = truthy(p.oem_part_number) ? trim(p.oem_part_number) : '';
+      const sap = truthy(p.sap_number) ? trim(p.sap_number) : '';
+      if (!name && !pn) return badRequest('Enter at least a part name or part number.');
+      const dup = db.components.find((c) => (sap && ci(c.sap_number, sap)) || (pn && ci(c.oem_part_number, pn)));
+      if (dup) return ok({ status: 'exists', message: 'This part already exists in the catalog.', component_id: dup.id });
+      const c = {
+        id: maxId(db.components) + 1, category: truthy(p.category) ? trim(p.category) : 'Elevator Spare',
+        material_name: name || pn, oem_part_number: pn, sap_number: sap, base_price: null, currency: 'SAR', specifications: null
+      };
+      db.components.push(c);
+      await writeDb(db);
+      return ok({ status: 'ok', message: 'Part added', component_id: c.id });
+    });
+  }
+
+
   async function handleApi(method, apiPath, query, body) {
     await readyPromise;
     const p = apiPath.replace(/\/+$/, '');
@@ -914,6 +1056,11 @@
     if (p === '/api/components/datasheet-page' && method === 'POST') return routeSetDatasheetPage(body || {});
     if (p.startsWith('/api/media/delete/') && method === 'POST') return routeDeleteMedia(p.slice('/api/media/delete/'.length));
     if (p === '/api/datasheets' && method === 'GET') return routeDatasheets(query);
+    if (p.startsWith('/api/lineage/') && method === 'GET') return routeLineage(p.slice('/api/lineage/'.length));
+    if (p === '/api/substitutes/link' && method === 'POST') return routeLinkSubstitute(body || {});
+    if (p === '/api/substitutes/unlink' && method === 'POST') return routeUnlinkSubstitute(body || {});
+    if (p === '/api/substitutes/update' && method === 'POST') return routeUpdateSubstitute(body || {});
+    if (p === '/api/parts/create' && method === 'POST') return routeCreatePart(body || {});
     return notFound('Unknown API route');
   }
 
