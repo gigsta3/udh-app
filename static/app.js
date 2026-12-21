@@ -184,9 +184,17 @@ function setupEventListeners() {
   const searchInput = document.getElementById('globalSearchInput');
   const clearBtn = document.getElementById('clearSearchBtn');
 
-  searchInput.addEventListener('input', (e) => {
-    const val = e.target.value.trim();
-    clearBtn.style.display = val ? 'block' : 'none';
+  // Typing delay (debounce): wait until you pause for a moment before searching,
+  // so a big database isn't re-filtered on every single keystroke.
+  const SEARCH_DELAY_MS = 120;
+  const makeDebounced = (fn) => {
+    let timer = null;
+    const run = (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), SEARCH_DELAY_MS); };
+    run.cancel = () => clearTimeout(timer);
+    return run;
+  };
+
+  const runGlobalSearch = makeDebounced((val) => {
     if (appState.activeTab === 'tab-project-dossier' && appState.currentSaj) {
       filterDossierTable(val);
     } else {
@@ -195,7 +203,14 @@ function setupEventListeners() {
     }
   });
 
+  searchInput.addEventListener('input', (e) => {
+    const val = e.target.value.trim();
+    clearBtn.style.display = val ? 'block' : 'none';   // the X reacts instantly
+    runGlobalSearch(val);
+  });
+
   clearBtn.addEventListener('click', () => {
+    runGlobalSearch.cancel();
     searchInput.value = '';
     clearBtn.style.display = 'none';
     if (appState.activeTab === 'tab-project-dossier' && appState.currentSaj) {
@@ -215,8 +230,9 @@ function setupEventListeners() {
   });
 
   // Dossier Table internal filter
+  const runDossierSearch = makeDebounced((val) => filterDossierTable(val));
   document.getElementById('dossierSearchInput').addEventListener('input', (e) => {
-    filterDossierTable(e.target.value.trim());
+    runDossierSearch(e.target.value.trim());
   });
 
   // Catalog category filter

@@ -1461,11 +1461,18 @@
       const partsSearch = document.getElementById('partsSearchFilterInput');
       const partsClear = document.getElementById('partsSearchClearBtn');
       const applyPartsSearch = () => {
+        clearTimeout(partsSearchTimer);
         state.searchQuery = partsSearch.value.toLowerCase().trim();
         partsClear.hidden = partsSearch.value === '';
         renderQuickPartsTable();
       };
-      partsSearch.addEventListener('input', applyPartsSearch);
+      // Typing delay (debounce): re-filter only after a short pause in typing
+      let partsSearchTimer = null;
+      partsSearch.addEventListener('input', () => {
+        partsClear.hidden = partsSearch.value === '';      // the X reacts instantly
+        clearTimeout(partsSearchTimer);
+        partsSearchTimer = setTimeout(applyPartsSearch, 120);
+      });
       partsSearch.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && partsSearch.value) { partsSearch.value = ''; applyPartsSearch(); }
       });
