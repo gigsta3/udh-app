@@ -589,6 +589,23 @@
       background: linear-gradient(var(--badge-bg), var(--badge-bg)), var(--bg-card);
     }
 
+    /* Materials List column layout: fixed proportions so numbers sit close to the names
+       and the Substitute column gets the spare room */
+    .quick-parts-table { table-layout: fixed; min-width: 1000px; }
+    .quick-parts-table th:nth-child(1) { width: 5%; }
+    .quick-parts-table th:nth-child(2) { width: 8%; }
+    .quick-parts-table th:nth-child(3) { width: 19%; }
+    .quick-parts-table th:nth-child(4) { width: 23%; }
+    .quick-parts-table th:nth-child(5) { width: 9%; }
+    .quick-parts-table th:nth-child(6) { width: 8%; }
+    .quick-parts-table th:nth-child(7) { width: 22%; }
+    .quick-parts-table th:nth-child(8) { width: 6%; }
+    .quick-parts-table td { overflow-wrap: anywhere; }
+    .sub-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; line-height: 1.35; padding: 1px 0; }
+    .sub-pn { font-size: 11.5px; font-weight: 700; color: var(--primary); }
+    .sub-sap { font-size: 10.5px; font-weight: 700; padding: 0 6px; border-radius: 3px; background: var(--badge-bg); color: var(--text-muted); }
+    .sub-more { font-size: 10.5px; color: var(--text-muted); }
+
     /* Search box with clear (X) button */
     .parts-search-wrap { position: relative; flex: 1 1 auto; }
     .parts-search-wrap .parts-filter-search { width: 100%; min-width: 0; box-sizing: border-box; padding: 8px 34px 8px 12px; font-size: 13.5px; }
@@ -1124,14 +1141,14 @@
           <table class="quick-parts-table">
             <thead>
               <tr>
-                <th style="width: 70px;">Unit</th>
-                <th style="width: 120px;">Category</th>
+                <th>Unit</th>
+                <th>Category</th>
                 <th>Material / Component Name</th>
                 <th>OEM Part #</th>
-                <th style="width: 110px;">SAP #</th>
-                <th style="width: 100px;">Price (SAR)</th>
-                <th style="width: 130px;">Substitute</th>
-                <th style="width: 90px; text-align: right;">Action</th>
+                <th>SAP #</th>
+                <th>Price (SAR)</th>
+                <th>Substitute</th>
+                <th style="text-align: right;">Action</th>
               </tr>
             </thead>
             <tbody id="quickPartsTableBody">
@@ -1896,8 +1913,23 @@
           ? `<span class="badge-price-ok">${Number(c.base_price).toFixed(2)}</span>`
           : `<span class="badge-price-missing">Unquoted</span>`;
 
-        const subHtml = (c.sub_material_name || c.sub_part_number || c.sub_sap_number)
-          ? `<span style="font-size:11px; font-weight:700; color:var(--primary);">🔄 ${escapeHtml(c.sub_material_name || c.sub_part_number)}</span>`
+        // Substitutes: part number + SAP# (no "(Substitute)" label, no icon)
+        let subList = Array.isArray(c.all_substitutes) ? c.all_substitutes.slice() : [];
+        if (!subList.length && (c.sub_material_name || c.sub_part_number || c.sub_sap_number)) {
+          subList = [{ sub_material_name: c.sub_material_name, sub_part_number: c.sub_part_number, sub_sap_number: c.sub_sap_number }];
+        }
+        const SUB_SHOW = 3;
+        const subLine = (x) => {
+          const pn = (x.sub_part_number || '').toString().trim();
+          const sap = (x.sub_sap_number || '').toString().trim();
+          const nm = (x.sub_material_name || '').toString().trim();
+          const tip = escapeHtml(`${nm}${nm ? ' | ' : ''}Part: ${pn || '-'} | SAP: ${sap || '-'}`);
+          const main = pn || nm || '-';
+          return `<div class="sub-line" title="${tip}"><code class="sub-pn">${escapeHtml(main)}</code>${sap ? `<span class="sub-sap">${escapeHtml(sap)}</span>` : ''}</div>`;
+        };
+        const subHtml = subList.length
+          ? subList.slice(0, SUB_SHOW).map(subLine).join('') +
+            (subList.length > SUB_SHOW ? `<div class="sub-more">+${subList.length - SUB_SHOW} more</div>` : '')
           : `<span style="font-size:11px; color:var(--text-muted);">-</span>`;
 
         tr.innerHTML = `
