@@ -7,7 +7,6 @@ let appState = {
   currentSaj: null,
   currentUnit: 'All',
   currentSection: 'All',
-  currentLevel: 'All',
   projects: [],
   currentProjectDossier: null,
   allComponents: [],
@@ -64,10 +63,6 @@ function syncStickyHeaderHeight() {
 
 function renderComponentMetaHtml(c) {
   const chips = [];
-  if (c.part_level) {
-    const isSub = c.part_level.toLowerCase().includes('specific') || c.part_level.toLowerCase().includes('sub');
-    chips.push(`<span class="badge ${isSub ? 'badge-lvl-part' : 'badge-lvl-asm'}">${isSub ? 'Sub-Part' : 'Assembly'}</span>`);
-  }
   if (c.set_code) {
     chips.push(`<span class="badge badge-micro" title="Datasheet SET Code">SET ${escapeHtml(c.set_code)}</span>`);
   }
@@ -534,7 +529,6 @@ function setupUnitFilter(dossier) {
   const allBtn = document.getElementById('btnAllUnits');
   const dropdown = document.getElementById('unitSelectDropdown');
   const secDropdown = document.getElementById('sectionSelectDropdown');
-  const lvlDropdown = document.getElementById('levelSelectDropdown');
   dropdown.innerHTML = '<option value="">Select Unit / Car...</option>';
 
   const unitsSet = new Set();
@@ -551,7 +545,7 @@ function setupUnitFilter(dossier) {
     dropdown.appendChild(opt);
   });
 
-  // Reset to All Units / All Sections / All Levels
+  // Reset to All Units / All Sections
   allBtn.classList.add('active');
   dropdown.value = '';
   appState.currentUnit = 'All';
@@ -563,15 +557,6 @@ function setupUnitFilter(dossier) {
       filterDossierTable(document.getElementById('dossierSearchInput').value.trim());
     };
   }
-  if (lvlDropdown) {
-    lvlDropdown.value = 'All';
-    appState.currentLevel = 'All';
-    lvlDropdown.onchange = () => {
-      appState.currentLevel = lvlDropdown.value || 'All';
-      filterDossierTable(document.getElementById('dossierSearchInput').value.trim());
-    };
-  }
-
   // Dropdown change: filter by chosen unit, unselect "All Units"
   dropdown.onchange = () => {
     const val = dropdown.value;
@@ -601,9 +586,6 @@ function matchesDossierStateFilters(p) {
   if (appState.currentSection !== 'All' && (p.section || '') !== appState.currentSection) {
     return false;
   }
-  if (appState.currentLevel !== 'All' && (p.part_level || 'Assembly') !== appState.currentLevel) {
-    return false;
-  }
   return true;
 }
 
@@ -617,7 +599,7 @@ function renderDossierTable(parts) {
 
   if (filtered.length === 0) {
     tbody.innerHTML = `<tr><td colspan="10" class="text-center text-muted" style="padding: 30px;">
-      No matching parts for Unit ${escapeHtml(appState.currentUnit)} / ${escapeHtml(appState.currentSection)} / ${escapeHtml(appState.currentLevel)}. Click "➕ Add Part to this SAJ" above to create one.
+      No matching parts for Unit ${escapeHtml(appState.currentUnit)} / ${escapeHtml(appState.currentSection)}. Click "➕ Add Part to this SAJ" above to create one.
     </td></tr>`;
     return;
   }

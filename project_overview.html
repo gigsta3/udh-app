@@ -318,6 +318,8 @@
       border: 1px solid rgba(37,99,235,0.15);
     }
 
+    .unit-delete-btn { color: #dc2626; }
+    .unit-delete-btn:hover { background: rgba(220,38,38,.1); }
     .unit-spec-list {
       display: grid;
       grid-template-columns: 105px 1fr;
@@ -343,6 +345,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
     }
 
     .unit-edit-btn {
@@ -1659,6 +1663,9 @@
             <button class="unit-edit-btn" onclick="openAddPartPageForUnit('${escapeJsString(u.unit_label)}')">
               ➕ Add Part to this Unit
             </button>
+            <button class="unit-edit-btn unit-delete-btn" onclick="deleteUnitSpecification('${escapeJsString(u.unit_label)}')" title="Remove this unit card (parts are not deleted)">
+              🗑 Delete
+            </button>
           </div>
         `;
         container.appendChild(box);
@@ -2101,6 +2108,8 @@
         if (u) {
           title.textContent = `✏️ Edit Specification: ${u.unit_label}`;
           document.getElementById('unitInputLabel').value = u.unit_label;
+          document.getElementById('unitInputLabel').readOnly = true;      // renaming here would create a second unit card
+          document.getElementById('unitInputLabel').title = 'The unit name is fixed while editing. To use another name, delete this card and add a new one.';
           document.getElementById('unitInputType').value = u.elevator_type || 'Passenger Elevator (Traction)';
           document.getElementById('unitInputCapacity').value = u.capacity || '';
           document.getElementById('unitInputSpeed').value = u.speed || '';
@@ -2118,6 +2127,8 @@
       const nextUnitNum = (state.dossier && state.dossier.units) ? state.dossier.units.length + 1 : 1;
       title.textContent = `➕ Add Unit Specification (SAJ ${state.currentSaj})`;
       document.getElementById('unitInputLabel').value = `Unit ${nextUnitNum}`;
+      document.getElementById('unitInputLabel').readOnly = false;
+      document.getElementById('unitInputLabel').title = '';
       document.getElementById('unitInputType').value = 'Passenger Elevator (Traction)';
       document.getElementById('unitInputCapacity').value = '1000 kg (13 Persons)';
       document.getElementById('unitInputSpeed').value = '1.75 m/s';
@@ -2131,6 +2142,26 @@
 
     function closeUnitModal() {
       document.getElementById('unitModalBackdrop').classList.remove('show');
+    }
+
+    async function deleteUnitSpecification(label) {
+      if (!confirm('Delete the specification card for unit "' + label + '"?\n\nOnly the card is removed. Parts already logged for this project are NOT deleted.')) return;
+      try {
+        const res = await fetch('/api/projects/units/delete', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ saj: state.currentSaj, unit_label: label })
+        });
+        const data = await res.json();
+        if (data.status === 'ok') {
+          showToast('🗑 Unit "' + label + '" removed');
+          broadcastChange('project_updated', state.currentSaj);
+          loadProjectDossier(state.currentSaj);
+        } else {
+          alert('Delete failed: ' + (data.message || 'unknown error'));
+        }
+      } catch (err) {
+        alert('Error deleting unit: ' + err.message);
+      }
     }
 
     async function saveUnitSpecification() {

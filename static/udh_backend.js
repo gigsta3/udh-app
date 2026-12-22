@@ -763,6 +763,10 @@
           ['elevator_type', 'capacity', 'speed', 'drive_model', 'controller_model', 'floors', 'door_type'].forEach((k) => { if (truthy(p[k])) u[k] = t(k); });
           if (p.notes !== null && p.notes !== undefined) u.notes = t('notes');
         } else {
+          // "1", "01" and "Unit 1" are the same unit: don't create a second card for it
+          const unitKey = (x) => trim(x).toLowerCase().replace(/^(unit|car)\s*/, '').replace(/^0+(?=\d)/, '');
+          const clash = proj.units.find((x) => unitKey(x.unit_label) === unitKey(lbl));
+          if (clash) return badRequest('Unit "' + clash.unit_label + '" already exists and means the same unit as "' + lbl + '". Use Edit Specifications on that card instead.');
           proj.units.push({
             unit_label: lbl,
             elevator_type: truthy(p.elevator_type) ? t('elevator_type') : 'Passenger Elevator (Traction)',
@@ -780,6 +784,22 @@
       }
       await writeDb(db);
       return ok({ status: 'ok', message: 'Unit specifications saved successfully' });
+    });
+  }
+
+  /** Removes only the unit's specification card. Parts already logged for the project are NOT touched. */
+  async function routeDeleteUnit(p) {
+    return withLock(async () => {
+      const db = await readDb();
+      const cleanSaj = trim(p.saj).toUpperCase();
+      const proj = db.projects.find((x) => trim(x.saj).toUpperCase() === cleanSaj);
+      if (!proj) return notFound('Project not found');
+      const lbl = trim(p.unit_label).toLowerCase();
+      const before = Array.isArray(proj.units) ? proj.units.length : 0;
+      proj.units = (Array.isArray(proj.units) ? proj.units : []).filter((x) => trim(x.unit_label).toLowerCase() !== lbl);
+      if (proj.units.length === before) return notFound('Unit specification not found');
+      await writeDb(db);
+      return ok({ status: 'ok', message: 'Unit specification removed' });
     });
   }
 
@@ -1117,6 +1137,7 @@
     if (p === '/api/components/datasheet-page' && method === 'POST') return routeSetDatasheetPage(body || {});
     if (p.startsWith('/api/media/delete/') && method === 'POST') return routeDeleteMedia(p.slice('/api/media/delete/'.length));
     if (p === '/api/datasheets' && method === 'GET') return routeDatasheets(query);
+    if (p === '/api/projects/units/delete' && method === 'POST') return routeDeleteUnit(body || {});
     if (p === '/api/parts/check' && method === 'GET') return routeCheckPart(query);
     if (p === '/api/parts/duplicates' && method === 'GET') return routeDuplicateGroups();
     if (p.startsWith('/api/lineage/') && method === 'GET') return routeLineage(p.slice('/api/lineage/'.length));
