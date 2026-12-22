@@ -122,10 +122,32 @@
     ['projects', 'datasheets', 'components', 'project_components', 'substitutes', 'media'].forEach((k) => {
       if (!Array.isArray(db[k])) db[k] = db[k] ? [db[k]] : [];
     });
+    noteCounts(db);
     return db;
   }
 
+  // ---- Safety check: remember the largest row counts seen this session and warn before a save that would shrink them sharply
+  // (e.g. an empty/partial database.json from a sync glitch, or a mass delete) so good data is not overwritten by accident.
+  const WATCHED = [['components', 'parts'], ['project_components', 'project part rows'], ['projects', 'projects'], ['substitutes', 'alternative links'], ['media', 'photos/documents']];
+  S.peak = S.peak || {};
+  function noteCounts(db) { WATCHED.forEach(([k]) => { S.peak[k] = Math.max(S.peak[k] || 0, (db[k] || []).length); }); }
+  function shrinkProblems(db) {
+    const out = [];
+    WATCHED.forEach(([k, label]) => {
+      const peak = S.peak[k] || 0, now = (db[k] || []).length, drop = peak - now;
+      if (peak >= 20 && drop >= 5 && drop / peak > 0.10) out.push(label + ': ' + peak + ' \u2192 ' + now);
+    });
+    return out;
+  }
+
   async function writeDb(db) {
+    const shrink = shrinkProblems(db);
+    if (shrink.length) {
+      const okGo = global.confirm('Safety check: this save would make your database much smaller than it was a moment ago:\n\n  ' + shrink.join('\n  ')
+        + '\n\nIf you did not just delete a lot on purpose, press Cancel. Nothing will be saved, and your data file stays untouched.\n\nSave anyway?');
+      if (!okGo) throw new Error('Save cancelled by the safety check (the database would have shrunk sharply). Nothing was changed.');
+      WATCHED.forEach(([k]) => { S.peak[k] = (db[k] || []).length; });   // accepted: new baseline
+    }
     // One rolling safety copy per session, taken just before the first write.
     if (!S.backedUp) {
       S.backedUp = true;
@@ -181,7 +203,7 @@
       await w.close();
     }
     S.rootHandle = handle;
-    S.dataDir = dataDir;
+    S.dataDir = dataDir; S.peak = {}; S.backedUp = false;   // a different folder starts with fresh safety baselines
     S.mediaDir = await dataDir.getDirectoryHandle('media', { create: true });
     S.folderName = handle.name;
     S.connected = true;

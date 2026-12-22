@@ -242,6 +242,7 @@ function setupEventListeners() {
   // Catalog category filter
   document.getElementById('catalogCategorySelect').addEventListener('change', () => loadGlobalCatalog());
   document.getElementById('catalogMissingSapOnly').addEventListener('change', () => loadGlobalCatalog());
+  document.getElementById('catalogSortSelect').addEventListener('change', () => renderCatalogTable(appState.allComponents || []));
 
   // Gallery filter
   document.getElementById('galleryCategoryFilter').addEventListener('change', renderGallery);
@@ -621,7 +622,7 @@ function renderDossierTable(parts) {
     return;
   }
 
-  filtered.forEach(p => {
+  renderLazyRows(tbody, filtered, (p) => {
     const tr = document.createElement('tr');
 
     // SAP badge (no icon, click-to-copyable)
@@ -679,8 +680,8 @@ function renderDossierTable(parts) {
         <button class="btn btn-secondary btn-sm" title="Delete from project" onclick="deleteProjectComponent(${p.project_component_id})">🗑️</button>
       </td>
     `;
-    tbody.appendChild(tr);
-  });
+    return tr;
+  }, 10);
 }
 
 function filterDossierTable(searchTerm) {
@@ -753,6 +754,23 @@ async function loadGlobalCatalog(searchQuery = '') {
   }
 }
 
+function sortCatalog(list) {
+  const mode = (document.getElementById('catalogSortSelect') || {}).value || 'default';
+  if (mode === 'default') return list;
+  const txt = (v) => (v === null || v === undefined ? '' : String(v));
+  const byText = (f) => (a, b) => txt(a[f]).localeCompare(txt(b[f]), undefined, { numeric: true, sensitivity: 'base' });
+  const arr = list.slice();
+  const empty = (v) => txt(v).trim() === '';
+  const emptyLast = (f) => (a, b) => (empty(a[f]) - empty(b[f])) || byText(f)(a, b);
+  if (mode === 'name') arr.sort(byText('material_name'));
+  else if (mode === 'part') arr.sort(emptyLast('oem_part_number'));
+  else if (mode === 'sap') arr.sort(emptyLast('sap_number'));
+  else if (mode === 'missing-sap') arr.sort((a, b) => (empty(b.sap_number) - empty(a.sap_number)) || byText('material_name')(a, b));
+  else if (mode === 'alts') arr.sort((a, b) => ((b.all_substitutes || []).length - (a.all_substitutes || []).length) || byText('material_name')(a, b));
+  else if (mode === 'photos') arr.sort((a, b) => ((b.media_count || 0) - (a.media_count || 0)) || byText('material_name')(a, b));
+  return arr;
+}
+
 function renderCatalogTable(components) {
   const searchQuery = appState.catalogQuery || '';
   const tbody = document.getElementById('catalogTableBody');
@@ -766,7 +784,7 @@ function renderCatalogTable(components) {
     return;
   }
 
-  components.forEach(c => {
+  renderLazyRows(tbody, sortCatalog(components), (c) => {
     const tr = document.createElement('tr');
 
     const sapHtml = c.sap_number
@@ -809,8 +827,8 @@ function renderCatalogTable(components) {
         <button class="btn btn-secondary btn-sm" onclick="showComponentDetails(${c.component_id})">Details</button>
       </td>
     `;
-    tbody.appendChild(tr);
-  });
+    return tr;
+  }, 8);
 }
 
 // --- Component Details Modal ---

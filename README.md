@@ -26,3 +26,15 @@ is taken before the first save of each session.
 - Single user (this PC). The old LAN/"Share Link" server is gone by design.
 - **Open PDFs at a page (optional):** on the Project Overview page, type a page number when attaching an As-Built PDF (or use *Set page* later); on a part's *Details*, set the datasheet page. Leave it empty for a normal open at page 1.
 - `data/` is git-ignored so private data is never pushed to the public repo.
+
+## Search tips (all search boxes)
+- Dashes, spaces and case are ignored: `YA304C93001` finds `YA304C930-01`.
+- The first 1-2 characters of a drawing number may differ: `XX118A708G01L02` finds `YA118A708G01L02` (the rest must match exactly).
+- `|` requires several terms (all must match): `YS* | DOR-545A`.
+- `"quotes"` = exact match (`"YA328C586-10"` will not match `YA328C586-100`). `*` and `?` are wildcards.
+
+## Other features
+- **Parts & Alternatives** tab: encode a part and its forward alternatives as a web (A -> B, C -> D -> E).
+- **Duplicate guard**: Add Part warns if the part # / SAP# already exists; the catalog has a "Possible duplicates" report.
+- Long lists render 100 rows at a time while you scroll. Click a part # or SAP# to copy it. Materials List columns are click-to-sort.
+- Safety check: a save that would shrink the database sharply (e.g. an empty file from a sync glitch) asks first.

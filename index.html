@@ -23,7 +23,7 @@
   <script src="static/smart_search.js?v=1"></script>
   <script src="static/udh_backend.js"></script>
   <script src="static/ui_tweaks.js" defer></script>
-  <link rel="stylesheet" href="static/style.css?v=18">
+  <link rel="stylesheet" href="static/style.css?v=20">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🗄️</text></svg>">
 </head>
 <body>
@@ -239,6 +239,19 @@
               <input type="checkbox" id="catalogMissingSapOnly">
               <span>Show Missing SAP# Only</span>
             </label>
+          </div>
+
+          <div class="filter-group">
+            <label>Sort by:</label>
+            <select id="catalogSortSelect">
+              <option value="default">Default order</option>
+              <option value="name">Name (A–Z)</option>
+              <option value="part">Part # (A–Z)</option>
+              <option value="sap">SAP# (A–Z)</option>
+              <option value="missing-sap">Missing SAP# first</option>
+              <option value="alts">Most alternatives</option>
+              <option value="photos">Most photos</option>
+            </select>
           </div>
 
           <button type="button" class="btn btn-secondary btn-sm" id="dupReportBtn" title="Find parts that were entered more than once">🔍 Possible duplicates</button>
@@ -554,7 +567,8 @@
       <div class="lightbox-caption" id="lightboxCaption"></div>
     </div>
   </div>
-  <script src="static/app.js?v=16"></script>
+  <script src="static/ui_extras.js?v=1"></script>
+  <script src="static/app.js?v=17"></script>
   <script src="static/alternatives.js?v=1"></script>
   <script src="static/dup_report.js?v=1"></script>
 </body>
