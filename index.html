@@ -23,7 +23,7 @@
   <script src="static/smart_search.js?v=1"></script>
   <script src="static/udh_backend.js"></script>
   <script src="static/ui_tweaks.js" defer></script>
-  <link rel="stylesheet" href="static/style.css?v=17">
+  <link rel="stylesheet" href="static/style.css?v=18">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🗄️</text></svg>">
 </head>
 <body>
@@ -241,6 +241,7 @@
             </label>
           </div>
 
+          <button type="button" class="btn btn-secondary btn-sm" id="dupReportBtn" title="Find parts that were entered more than once">🔍 Possible duplicates</button>
           <div class="filter-stats" id="catalogResultsCount">0 components found</div>
         </div>
 
@@ -533,6 +534,18 @@
     </div>
   </div>
 
+  <!-- MODAL: POSSIBLE DUPLICATES REPORT -->
+  <div class="modal-backdrop" id="dupReportModal">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3>🔍 Possible duplicate parts</h3>
+        <button type="button" class="modal-close-btn" id="dupReportClose">✕</button>
+      </div>
+      <div class="modal-body" id="dupReportBody" style="max-height:65vh;overflow-y:auto"></div>
+      <div class="modal-footer"><button type="button" class="btn btn-secondary" id="dupReportDone">Close</button></div>
+    </div>
+  </div>
+
   <!-- MODAL: IMAGE LIGHTBOX -->
   <div class="lightbox-backdrop" id="lightboxModal">
     <div class="lightbox-content">
@@ -543,5 +556,6 @@
   </div>
   <script src="static/app.js?v=16"></script>
   <script src="static/alternatives.js?v=1"></script>
+  <script src="static/dup_report.js?v=1"></script>
 </body>
 </html>

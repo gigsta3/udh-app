@@ -125,5 +125,20 @@
     return out + escHtml(s.slice(last));
   }
 
-  g.UDHSearch = { test, highlight, compile, norm, stem, splitTerms };
+  /** Same code ignoring punctuation/case: "YA304C930-01" == "ya304c93001". */
+  function sameCode(a, b) { const x = norm(a); return x !== '' && x === norm(b); }
+  /** Same body, family prefix differs by 1-2 chars: "YX123456G01" ~ "BX123456G01". Not true for identical codes. */
+  function similarCode(a, b) {
+    const x = norm(a), y = norm(b);
+    if (!x || !y || x === y || x.length < 6 || y.length < 6) return false;
+    if (x.length === y.length && x.substring(1) === y.substring(1)) return true;
+    const c2 = x.substring(2);
+    if (c2.length >= 5) {
+      if (x.length === y.length && y.substring(2) === c2) return true;
+      if (Math.abs(x.length - y.length) === 1 && y.endsWith(c2) && x.endsWith(c2)) return true;
+    }
+    return false;
+  }
+
+  g.UDHSearch = { test, highlight, compile, norm, stem, splitTerms, sameCode, similarCode };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -698,6 +698,17 @@
       font-size: 28px;
       cursor: pointer;
     }
+
+    /* Duplicate guard */
+    .dup-notice { margin: 4px 0 16px; border-radius: 8px; padding: 10px 14px; font-size: 13px; line-height: 1.5; }
+    .dup-notice.dup-same { background: #fff4e5; border: 1px solid #f0b36b; color: #7a4300; }
+    .dup-notice.dup-similar { background: #e8f1fb; border: 1px solid #9cc2ea; color: #1b4a7a; }
+    .dup-item { margin-top: 6px; padding: 6px 8px; background: rgba(255,255,255,.65); border-radius: 6px; }
+    .dup-item code { background: rgba(0,0,0,.06); padding: 1px 5px; border-radius: 4px; }
+    .dup-chip { display: inline-block; font-size: 11.5px; background: rgba(0,0,0,.07); border-radius: 10px; padding: 1px 8px; margin: 2px 4px 0 0; }
+    body.theme-dark .dup-notice.dup-same { background: #3a2a12; border-color: #8a5a1c; color: #ffd9a0; }
+    body.theme-dark .dup-notice.dup-similar { background: #14283d; border-color: #2c5b8c; color: #b9d6f2; }
+    body.theme-dark .dup-item { background: rgba(255,255,255,.06); }
   </style>
 </head>
 <body class="add-part-page">
@@ -802,6 +813,8 @@
               <input type="text" id="sapNumberInput" placeholder="e.g. 4000101 (Leave blank if missing)" autocomplete="off">
             </div>
           </div>
+
+          <div id="dupNotice" class="dup-notice" style="display:none" role="status"></div>
 
           <div class="form-control-group">
             <label for="categorySelect">
@@ -1497,6 +1510,44 @@
     }
 
     // --- Form Submission & Saving ---
+    // ---- Duplicate guard: tell the user while typing if this part # / SAP# is already in the database ----
+    let dupTimer = null;
+    const dupState = { same: [], similar: [] };
+    function dupItemHtml(m) {
+      const used = (m.used_in || []);
+      const chips = used.slice(0, 4).map(u => `<span class="dup-chip">SAJ ${escapeHtml(u.saj)} · ${escapeHtml(u.unit_label)}</span>`).join('')
+        + (used.length > 4 ? `<span class="dup-chip">+${used.length - 4} more</span>` : '');
+      return `<div class="dup-item"><strong>${escapeHtml(m.material_name || '(no name)')}</strong>
+        &nbsp;<code>${escapeHtml(m.oem_part_number || 'no part #')}</code>
+        ${m.sap_number ? `&nbsp;SAP <code>${escapeHtml(m.sap_number)}</code>` : ''}
+        <div style="font-size:12px;opacity:.85">${escapeHtml((m.reasons || []).join(' · '))}${m.alt_count ? ` · ${m.alt_count} alternative(s) encoded` : ''}</div>
+        <div>${used.length ? chips : '<span class="dup-chip">not used in any project yet</span>'}</div></div>`;
+    }
+    async function runDupCheck() {
+      const box = document.getElementById('dupNotice');
+      const pn = document.getElementById('oemPartNoInput').value.trim();
+      const sap = document.getElementById('sapNumberInput').value.trim();
+      if (!pn && !sap) { dupState.same = []; dupState.similar = []; box.style.display = 'none'; return; }
+      try {
+        const res = await fetch('/api/parts/check?pn=' + encodeURIComponent(pn) + '&sap=' + encodeURIComponent(sap));
+        const d = await res.json();
+        // ignore a stale answer if the user kept typing
+        if (pn !== document.getElementById('oemPartNoInput').value.trim() || sap !== document.getElementById('sapNumberInput').value.trim()) return;
+        dupState.same = d.same || []; dupState.similar = d.similar || [];
+        if (dupState.same.length) {
+          box.className = 'dup-notice dup-same';
+          box.innerHTML = `<strong>⚠ Already in your database.</strong> Saving will <u>reuse</u> ${dupState.same.length > 1 ? 'the existing part' : 'this existing part'} and add it to this SAJ. It will not create a second copy, and the name/specs you type here will not change it.`
+            + dupState.same.map(dupItemHtml).join('');
+        } else if (dupState.similar.length) {
+          box.className = 'dup-notice dup-similar';
+          box.innerHTML = `<strong>ℹ Similar part number found.</strong> Only the first 1–2 characters differ. Check it is not the same part:` + dupState.similar.map(dupItemHtml).join('');
+        } else { box.style.display = 'none'; return; }
+        box.style.display = '';
+      } catch (e) { /* never block typing */ }
+    }
+    function scheduleDupCheck() { clearTimeout(dupTimer); dupTimer = setTimeout(runDupCheck, 250); }
+    ['oemPartNoInput', 'sapNumberInput'].forEach(id => document.getElementById(id).addEventListener('input', scheduleDupCheck));
+
     async function submitPart(addAnotherAfter = false) {
       const saj = (pageState.currentSaj || document.getElementById('sajDisplayInput').value).trim();
       const materialName = document.getElementById('materialNameInput').value.trim();
@@ -1511,6 +1562,14 @@
         alert('Please enter a Material / Description Name for this part.');
         document.getElementById('materialNameInput').focus();
         return;
+      }
+
+      clearTimeout(dupTimer); await runDupCheck();
+      if (dupState.same.length) {
+        const m = dupState.same[0];
+        const ok = confirm('This part already exists in your database:\n\n' + (m.material_name || '(no name)') + '\nPart #: ' + (m.oem_part_number || '-') + '\nSAP#: ' + (m.sap_number || '-')
+          + '\n\nNo second copy will be created. The existing part will just be added to SAJ ' + saj + ' (unit ' + (document.getElementById('unitInput').value.trim() || 'All') + ').\n\nContinue?');
+        if (!ok) return;
       }
 
       const unit = document.getElementById('unitInput').value.trim() || 'All';
@@ -1662,6 +1721,7 @@
       document.getElementById('specificationsInput').value = '';
       document.getElementById('basePriceInput').value = '';
       document.getElementById('projectRemarksInput').value = '';
+      dupState.same = []; dupState.similar = []; document.getElementById('dupNotice').style.display = 'none';
 
       // Clear substitutes
       document.getElementById('substitutesContainer').innerHTML = `

@@ -634,8 +634,8 @@
 
       let existing = null;
       for (const c of db.components) {
-        if (sapNo && ci(c.sap_number, sapNo)) { existing = c; break; }
-        if (partNo && ci(c.oem_part_number, partNo)) { existing = c; break; }
+        if (sapNo && sameSap(c.sap_number, sapNo)) { existing = c; break; }
+        if (partNo && global.UDHSearch.sameCode(c.oem_part_number, partNo)) { existing = c; break; }   // ignores dashes/spaces/case
         if (matName && ci(c.material_name, matName) && ci(c.oem_part_number, partNo)) { existing = c; break; }
       }
 
@@ -876,6 +876,60 @@
     return ok({ count: out.length, datasheets: out });
   }
 
+  // ---------- Duplicate guard ----------
+  const sameSap = (a, b) => { const x = trim(a), y = trim(b); return x !== '' && y !== '' && x.toLowerCase() === y.toLowerCase(); };
+  function usedInList(db, compId) {
+    return db.project_components.filter((pc) => idEq(pc.component_id, compId)).map((pc) => ({ saj: pc.saj, unit_label: pc.unit_label }));
+  }
+  function dupBrief(db, c, reasons) {
+    return {
+      component_id: c.id, material_name: c.material_name || '', oem_part_number: c.oem_part_number || '', sap_number: c.sap_number || '',
+      reasons, used_in: usedInList(db, c.id),
+      alt_count: db.substitutes.filter((e) => idEq(e.original_component_id, c.id)).length
+    };
+  }
+  /** Parts that already exist for this part #/SAP#.  same = identical ignoring dashes/spaces/case;  similar = only the 2-letter family prefix differs. */
+  function findDuplicates(db, pn, sap, excludeId) {
+    const same = [], similar = [];
+    for (const c of db.components) {
+      if (excludeId !== undefined && excludeId !== null && excludeId !== '' && idEq(c.id, excludeId)) continue;
+      const reasons = [];
+      if (global.UDHSearch.sameCode(pn, c.oem_part_number)) reasons.push('Same part #');
+      if (sameSap(sap, c.sap_number)) reasons.push('Same SAP#');
+      if (reasons.length) { same.push(dupBrief(db, c, reasons)); continue; }
+      if (global.UDHSearch.similarCode(pn, c.oem_part_number)) similar.push(dupBrief(db, c, ['Similar part # (only the first 1-2 characters differ)']));
+    }
+    return { same, similar: similar.slice(0, 8) };
+  }
+  async function routeCheckPart(q) {
+    const db = await readDb();
+    const pn = trim(q.get('pn')), sap = trim(q.get('sap'));
+    if (!pn && !sap) return ok({ same: [], similar: [] });
+    return ok(findDuplicates(db, pn, sap, q.get('exclude')));
+  }
+  /** Groups of parts that look like the same part entered more than once (same part # ignoring punctuation, or same SAP#). */
+  async function routeDuplicateGroups() {
+    const db = await readDb();
+    const byPn = new Map(), bySap = new Map();
+    for (const c of db.components) {
+      const k = global.UDHSearch.norm(c.oem_part_number);
+      if (k.length >= 3) { if (!byPn.has(k)) byPn.set(k, []); byPn.get(k).push(c); }
+      const sp = trim(c.sap_number).toLowerCase();
+      if (sp) { if (!bySap.has(sp)) bySap.set(sp, []); bySap.get(sp).push(c); }
+    }
+    const seen = new Set(), groups = [];
+    const add = (kind, key, list) => {
+      if (list.length < 2) return;
+      const ids = list.map((c) => str(c.id)).sort().join(',');
+      if (seen.has(ids)) return; seen.add(ids);
+      groups.push({ kind, key, parts: list.map((c) => dupBrief(db, c, [])) });
+    };
+    byPn.forEach((l, k) => add('Same part #', l[0].oem_part_number, l));
+    bySap.forEach((l, k) => add('Same SAP#', l[0].sap_number, l));
+    groups.sort((a, b) => b.parts.length - a.parts.length);
+    return ok({ count: groups.length, groups });
+  }
+
   // ---------- Parts & Alternatives (a one-way "web": A -> B, C ; B -> D ; D -> E ...) ----------
   const badRequest = (msg) => ({ status: 400, json: { status: 'error', message: msg } });
   const partBrief = (c) => ({
@@ -946,7 +1000,7 @@
         const pn = truthy(np.oem_part_number) ? trim(np.oem_part_number) : '';
         const sap = truthy(np.sap_number) ? trim(np.sap_number) : '';
         if (!name && !pn && !sap) return badRequest('Enter a name, part number or SAP# for the new part.');
-        sub = db.components.find((c) => (sap && ci(c.sap_number, sap)) || (pn && ci(c.oem_part_number, pn))) || null;   // reuse if it already exists
+        sub = db.components.find((c) => sameSap(c.sap_number, sap) || global.UDHSearch.sameCode(c.oem_part_number, pn)) || null;   // reuse if it already exists
         if (!sub) {
           sub = {
             id: maxId(db.components) + 1, category: truthy(np.category) ? trim(np.category) : 'Elevator Spare',
@@ -1005,7 +1059,7 @@
       const pn = truthy(p.oem_part_number) ? trim(p.oem_part_number) : '';
       const sap = truthy(p.sap_number) ? trim(p.sap_number) : '';
       if (!name && !pn) return badRequest('Enter at least a part name or part number.');
-      const dup = db.components.find((c) => (sap && ci(c.sap_number, sap)) || (pn && ci(c.oem_part_number, pn)));
+      const dup = db.components.find((c) => sameSap(c.sap_number, sap) || global.UDHSearch.sameCode(c.oem_part_number, pn));
       if (dup) return ok({ status: 'exists', message: 'This part already exists in the catalog.', component_id: dup.id });
       const c = {
         id: maxId(db.components) + 1, category: truthy(p.category) ? trim(p.category) : 'Elevator Spare',
@@ -1041,6 +1095,8 @@
     if (p === '/api/components/datasheet-page' && method === 'POST') return routeSetDatasheetPage(body || {});
     if (p.startsWith('/api/media/delete/') && method === 'POST') return routeDeleteMedia(p.slice('/api/media/delete/'.length));
     if (p === '/api/datasheets' && method === 'GET') return routeDatasheets(query);
+    if (p === '/api/parts/check' && method === 'GET') return routeCheckPart(query);
+    if (p === '/api/parts/duplicates' && method === 'GET') return routeDuplicateGroups();
     if (p.startsWith('/api/lineage/') && method === 'GET') return routeLineage(p.slice('/api/lineage/'.length));
     if (p === '/api/substitutes/link' && method === 'POST') return routeLinkSubstitute(body || {});
     if (p === '/api/substitutes/unlink' && method === 'POST') return routeUnlinkSubstitute(body || {});
