@@ -20,13 +20,17 @@ function normalizeDwgStem(val) {
   return String(val).trim().toLowerCase().replace(/^(ya|ba|ca|km|ye|be|ka|bx|ke|yx)/i, '');
 }
 
-function makeCopyBadge(cls, copyValue, toastMsg, titleText, displayText = null) {
+function hl(text, query) {
+  return query ? window.UDHSearch.highlight(text, query) : escapeHtml(text);
+}
+
+function makeCopyBadge(cls, copyValue, toastMsg, titleText, displayText = null, hlQuery = '') {
   const rawVal = copyValue == null ? '' : String(copyValue).trim();
   const label = displayText != null ? String(displayText) : rawVal;
   if (!rawVal) return `<span class="badge ${cls}">${escapeHtml(label || '-')}</span>`;
   const jsVal = rawVal.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
   const jsMsg = String(toastMsg || 'Copied!').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-  return `<span class="badge ${cls} copy-pill" title="${escapeHtml(titleText || ('Click to copy: ' + rawVal))}" onclick="event.stopPropagation();copyToClipboard('${jsVal}', '${jsMsg}')">${escapeHtml(label)}</span>`;
+  return `<span class="badge ${cls} copy-pill" title="${escapeHtml(titleText || ('Click to copy: ' + rawVal))}" onclick="event.stopPropagation();copyToClipboard('${jsVal}', '${jsMsg}')">${hl(label, hlQuery)}</span>`;
 }
 
 // Measures the pinned areas of the dossier so the filter bar and table can be sized to fit the screen
@@ -222,9 +226,9 @@ function setupEventListeners() {
 
   // Sidebar Project filter
   document.getElementById('projectFilterInput').addEventListener('input', (e) => {
-    const q = e.target.value.toLowerCase().trim();
+    const q = e.target.value.trim();
     document.querySelectorAll('.project-item').forEach(el => {
-      const match = el.dataset.saj.toLowerCase().includes(q) || el.dataset.name.toLowerCase().includes(q);
+      const match = window.UDHSearch.test(q, [el.dataset.saj, el.dataset.name]);
       el.style.display = match ? 'flex' : 'none';
     });
   });
@@ -621,13 +625,14 @@ function renderDossierTable(parts) {
     const tr = document.createElement('tr');
 
     // SAP badge (no icon, click-to-copyable)
+    const dq = (document.getElementById('dossierSearchInput') || {}).value || '';
     const sapHtml = p.sap_number
-      ? makeCopyBadge('badge-sap', p.sap_number, 'SAP# copied!', 'Click to copy SAP#')
+      ? makeCopyBadge('badge-sap', p.sap_number, 'SAP# copied!', 'Click to copy SAP#', null, dq)
       : `<span class="badge badge-missing" title="Click to assign SAP#" onclick="promptAssignSap(${p.component_id})">Missing SAP</span>`;
 
     // Part number badge (no icon, click-to-copyable)
     const partNoHtml = p.oem_part_number
-      ? makeCopyBadge('badge-part', p.oem_part_number, 'Part# copied!', 'Click to copy Part#')
+      ? makeCopyBadge('badge-part', p.oem_part_number, 'Part# copied!', 'Click to copy Part#', null, dq)
       : `<span class="text-muted">-</span>`;
 
     // Multiple & Branching Substitute status (no icons, all click-to-copyable)
@@ -662,7 +667,7 @@ function renderDossierTable(parts) {
     tr.innerHTML = `
       <td><strong>${p.unit_label || 'All'}</strong></td>
       <td><span class="badge badge-category">${escapeHtml(itemLabel)}</span></td>
-      <td><strong>${escapeHtml(p.material_name)}</strong>${metaChipsHtml}</td>
+      <td><strong>${hl(p.material_name, dq)}</strong>${metaChipsHtml}</td>
       <td>${partNoHtml}</td>
       <td>${sapHtml}</td>
       <td>${p.base_price ? parseFloat(p.base_price).toFixed(2) : '-'}</td>
@@ -680,36 +685,19 @@ function renderDossierTable(parts) {
 
 function filterDossierTable(searchTerm) {
   if (!appState.currentProjectDossier) return;
-  const q = (searchTerm || '').trim().toLowerCase();
-  const qStem = normalizeDwgStem(q);
+  const q = (searchTerm || '').trim();
+  appState.dossierQuery = q;                       // used to highlight matches in the table
   const allParts = appState.currentProjectDossier.components || [];
 
   const matched = allParts.filter(p => {
     if (!matchesDossierStateFilters(p)) return false;
     if (!q) return true;
     const fields = [
-      p.material_name,
-      p.oem_part_number,
-      p.sap_number,
-      p.category,
-      p.item_no,
-      p.assembly_dwg,
-      p.parent_assembly_dwg,
-      p.model_type,
-      p.datasheet_code,
-      p.specifications,
-      p.project_notes,
-      p.sub_part_number
+      p.material_name, p.oem_part_number, p.sap_number, p.category, p.item_no, p.assembly_dwg,
+      p.parent_assembly_dwg, p.model_type, p.datasheet_code, p.specifications, p.project_notes, p.sub_part_number
     ];
-    if (fields.some(f => f && String(f).toLowerCase().includes(q))) return true;
-    if (p.all_substitutes && p.all_substitutes.some(s => (s.sub_part_number && s.sub_part_number.toLowerCase().includes(q)) || (s.sub_sap_number && String(s.sub_sap_number).toLowerCase().includes(q)))) {
-      return true;
-    }
-    if (qStem.length >= 3) {
-      const stemTargets = [p.oem_part_number, p.assembly_dwg, p.parent_assembly_dwg];
-      if (stemTargets.some(f => f && String(f).toLowerCase().includes(qStem))) return true;
-    }
-    return false;
+    (p.all_substitutes || []).forEach(s => { fields.push(s.sub_part_number, s.sub_sap_number); });
+    return window.UDHSearch.test(q, fields, [p.oem_part_number, p.assembly_dwg, p.parent_assembly_dwg]);
   });
 
   renderDossierTable(matched);
@@ -743,6 +731,7 @@ function populateCatalogItemOptions(components) {
 }
 
 async function loadGlobalCatalog(searchQuery = '') {
+  appState.catalogQuery = searchQuery || '';
   const catSelect = document.getElementById('catalogCategorySelect');
   const cat = catSelect ? catSelect.value : 'All';
   const missingSapOnly = document.getElementById('catalogMissingSapOnly').checked;
@@ -765,6 +754,7 @@ async function loadGlobalCatalog(searchQuery = '') {
 }
 
 function renderCatalogTable(components) {
+  const searchQuery = appState.catalogQuery || '';
   const tbody = document.getElementById('catalogTableBody');
   tbody.innerHTML = '';
   document.getElementById('catalogResultsCount').textContent = `${components.length} components found`;
@@ -780,11 +770,11 @@ function renderCatalogTable(components) {
     const tr = document.createElement('tr');
 
     const sapHtml = c.sap_number
-      ? makeCopyBadge('badge-sap', c.sap_number, 'SAP# copied!', 'Click to copy SAP#')
+      ? makeCopyBadge('badge-sap', c.sap_number, 'SAP# copied!', 'Click to copy SAP#', null, searchQuery)
       : `<span class="badge badge-missing" title="Click to assign SAP#" onclick="promptAssignSap(${c.component_id})">Missing SAP</span>`;
 
     const partNoHtml = c.oem_part_number
-      ? makeCopyBadge('badge-part', c.oem_part_number, 'Part# copied!', 'Click to copy Part#')
+      ? makeCopyBadge('badge-part', c.oem_part_number, 'Part# copied!', 'Click to copy Part#', null, searchQuery)
       : `<span class="text-muted">-</span>`;
 
     const usedInHtml = c.saj
@@ -809,7 +799,7 @@ function renderCatalogTable(components) {
 
     tr.innerHTML = `
       <td><span class="badge badge-category">${escapeHtml(itemLabel)}</span></td>
-      <td><strong>${escapeHtml(c.material_name)}</strong>${metaChipsHtml}</td>
+      <td><strong>${hl(c.material_name, searchQuery)}</strong>${metaChipsHtml}</td>
       <td>${partNoHtml}</td>
       <td>${sapHtml}</td>
       <td>${subHtml}</td>

@@ -1815,3 +1815,7 @@ textarea, .ov-form-textarea {
 .alt-new { margin-bottom: 10px; font-size: 13px; }
 .alt-new summary { cursor: pointer; color: var(--primary); margin-bottom: 6px; }
 @media (max-width: 900px) { .alt-layout { grid-template-columns: 1fr; } .alt-side { position: static; max-height: 360px; } .alt-node { grid-template-columns: 1fr; } .alt-node-actions { justify-content: flex-start; } }
+
+/* Smart search: matched text */
+mark.udh-hit { background: #ffe58a; color: #1e293b; border-radius: 2px; padding: 0 1px; }
+body.theme-dark mark.udh-hit { background: #f5c542; color: #111827; }

@@ -525,10 +525,9 @@
 
   async function routeComponents(q) {
     const db = await readDb();
-    const qStr = trim(q.get('q')).toLowerCase();
+    const qStr = trim(q.get('q'));
     const cat = trim(q.get('category'));
     const hasSap = q.get('has_sap');
-    const qStem = stem(qStr);
     const compById = new Map(db.components.map((c) => [str(c.id).trim(), c]));
 
     const usagesBy = new Map();
@@ -556,18 +555,9 @@
       if (hasSap === 'true' && !sapHas) continue;
 
       if (qStr) {
-        let match = false;
-        for (const f of ['material_name', 'oem_part_number', 'sap_number', 'category', 'assembly_dwg', 'parent_assembly_dwg', 'datasheet_code', 'model_type', 'item_no']) {
-          const sf = safeStr(c, f);
-          if (sf && sf.toLowerCase().includes(qStr)) { match = true; break; }
-        }
-        if (!match && qStem.length >= 3) {
-          for (const f of ['oem_part_number', 'assembly_dwg', 'parent_assembly_dwg']) {
-            const sf = safeStr(c, f);
-            if (sf && sf.toLowerCase().includes(qStem)) { match = true; break; }
-          }
-        }
-        if (!match) continue;
+        const fields = ['material_name', 'oem_part_number', 'sap_number', 'category', 'assembly_dwg', 'parent_assembly_dwg', 'datasheet_code', 'model_type', 'item_no'].map((f) => safeStr(c, f));
+        const stemF = ['oem_part_number', 'assembly_dwg', 'parent_assembly_dwg'].map((f) => safeStr(c, f));
+        if (!global.UDHSearch.test(qStr, fields, stemF)) continue;
       }
 
       const key = str(c.id).trim();
@@ -872,19 +862,14 @@
 
   async function routeDatasheets(q) {
     const db = await readDb();
-    const qStr = trim(q.get('q')).toLowerCase();
-    const qStem = stem(qStr);
-    const has = (list, fn) => (Array.isArray(list) ? list : (list === null || list === undefined ? [] : [list])).some(fn);
+    const qStr = trim(q.get('q'));
+    const list = (v) => (Array.isArray(v) ? v : (v === null || v === undefined ? [] : [v])).map((x) => str(x));
     const out = [];
     for (const ds of db.datasheets) {
       if (qStr) {
-        let m = ['doc_code', 'title', 'factory'].some((f) => { const v = safeStr(ds, f); return v && v.toLowerCase().includes(qStr); });
-        const dwgHit = (x) => { const l = str(x).toLowerCase(); return l.includes(qStr) || (qStem.length >= 3 && l.includes(qStem)); };
-        if (!m) m = has(ds.assembly_dwgs, dwgHit);
-        if (!m) m = has(ds.dwg_stems, dwgHit);
-        if (!m) m = has(ds.model_types, (x) => str(x).toLowerCase().includes(qStr));
-        if (!m) m = has(ds.item_nos, (x) => str(x).toLowerCase().includes(qStr));
-        if (!m) continue;
+        const dwgs = list(ds.assembly_dwgs).concat(list(ds.dwg_stems));
+        const fields = ['doc_code', 'title', 'factory'].map((f) => safeStr(ds, f)).concat(dwgs, list(ds.model_types), list(ds.item_nos));
+        if (!global.UDHSearch.test(qStr, fields, dwgs)) continue;
       }
       out.push(ds);
     }
