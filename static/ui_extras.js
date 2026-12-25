@@ -31,6 +31,10 @@
     }
   };
 
+  /** A text as an argument inside an inline handler, safe for quotes, apostrophes and HTML:  onclick="f(${udhJsArg(x)})" */
+  g.udhJsArg = (v) => JSON.stringify(v === null || v === undefined ? '' : String(v))
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+
   g.udhToast = function (msg) {
     if (typeof g.showToast === 'function') return g.showToast(msg);
     let t = document.getElementById('udhToast');

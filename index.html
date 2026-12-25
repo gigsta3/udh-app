@@ -20,11 +20,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,300;0,400;0,500;0,700;1,400&family=Roboto+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  <script src="static/smart_search.js?v=21"></script>
-  <script src="static/udh_backup.js?v=21"></script>
-  <script src="static/udh_backend.js?v=21"></script>
-  <script src="static/ui_tweaks.js?v=21" defer></script>
-  <link rel="stylesheet" href="static/style.css?v=21">
+  <script src="static/smart_search.js?v=22"></script>
+  <script src="static/udh_backup.js?v=22"></script>
+  <script src="static/udh_backend.js?v=22"></script>
+  <script src="static/ui_tweaks.js?v=22" defer></script>
+  <link rel="stylesheet" href="static/style.css?v=22">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🗄️</text></svg>">
 </head>
 <body>
@@ -55,7 +55,7 @@
     <div class="header-center">
       <div class="global-search-wrapper">
         <span class="search-icon">🔍</span>
-        <input type="text" id="globalSearchInput" title=\'Search tips: dashes and spaces are ignored (YA203B30416 finds YA203B304-16). Use | to require several terms (YS* | DOR-545A). Wrap a term in "quotes" for an exact match. * and ? are wildcards.\' placeholder="Quick search any Part #, SAP #, Component Name, SAJ project..." autocomplete="off">
+        <input type="text" id="globalSearchInput" title="Search tips: dashes and spaces are ignored (YA203B30416 finds YA203B304-16). Use | to require several terms (YS* | DOR-545A). Wrap a term in &quot;quotes&quot; for an exact match. * and ? are wildcards." placeholder="Quick search any Part #, SAP #, Component Name, SAJ project..." autocomplete="off">
         <button id="clearSearchBtn" class="clear-btn" title="Clear search">✕</button>
       </div>
     </div>
@@ -169,7 +169,7 @@
               </div>
             </div>
 
-            <!-- Unit / Section / Level Selector Sub-Nav -->
+            <!-- Unit / Section Selector Sub-Nav -->
             <div class="unit-subnav" id="unitSubnav">
               <span class="unit-label-tag">Filter Unit / Car:</span>
               <button class="unit-pill active" id="btnAllUnits">All Units</button>
@@ -189,7 +189,7 @@
           <div class="table-card">
             <div class="table-toolbar">
               <div class="table-search-box">
-                <input type="text" id="dossierSearchInput" title=\'Search tips: dashes and spaces are ignored (YA203B30416 finds YA203B304-16). Use | to require several terms (YS* | DOR-545A). Wrap a term in "quotes" for an exact match. * and ? are wildcards.\' placeholder="Filter parts in this project...">
+                <input type="text" id="dossierSearchInput" title="Search tips: dashes and spaces are ignored (YA203B30416 finds YA203B304-16). Use | to require several terms (YS* | DOR-545A). Wrap a term in &quot;quotes&quot; for an exact match. * and ? are wildcards." placeholder="Filter parts in this project...">
               </div>
               <div class="table-stats" id="dossierPartCount">Showing 0 components</div>
             </div>
@@ -324,7 +324,7 @@
             <button type="button" class="btn btn-secondary btn-sm" id="altNewPartBtn">+ New part</button>
           </div>
           <div class="alt-search-wrap">
-            <input type="text" id="altSearchInput" title=\'Search tips: dashes and spaces are ignored (YA203B30416 finds YA203B304-16). Use | to require several terms (YS* | DOR-545A). Wrap a term in "quotes" for an exact match. * and ? are wildcards.\' placeholder="Search name, part # or SAP#…" autocomplete="off">
+            <input type="text" id="altSearchInput" title="Search tips: dashes and spaces are ignored (YA203B30416 finds YA203B304-16). Use | to require several terms (YS* | DOR-545A). Wrap a term in &quot;quotes&quot; for an exact match. * and ? are wildcards." placeholder="Search name, part # or SAP#…" autocomplete="off">
             <button type="button" id="altSearchClear" class="alt-search-clear" style="display:none" title="Clear">✕</button>
           </div>
           <div id="altPartList" class="alt-list"><div class="alt-empty">Loading…</div></div>
@@ -349,104 +349,8 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" id="closeDetailsFooterBtn">Close</button>
+        <button type="button" class="btn btn-primary" id="editDetailsBtn">✏️ Edit Part</button>
       </div>
-    </div>
-  </div>
-
-  <!-- MODAL: ADD / EDIT COMPONENT -->
-  <div class="modal-backdrop" id="componentModal">
-    <div class="modal-dialog">
-      <div class="modal-header">
-        <h3 id="modalTitle">➕ Add Component to Library</h3>
-        <button class="modal-close-btn" id="closeCompModalBtn">✕</button>
-      </div>
-      <form id="componentForm">
-        <div class="modal-body">
-          <div class="form-row">
-            <div class="form-group col-6">
-              <label>Target SAJ Project *:</label>
-              <input type="text" id="compSajInput" required placeholder="e.g. 1232 or 7484">
-            </div>
-            <div class="form-group col-6">
-              <label>Unit / Car (ELE# / ESC#):</label>
-              <input type="text" id="compUnitInput" placeholder="e.g. 1, 2, 1~4, or All" value="All">
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label>Component / Material Name *:</label>
-            <input type="text" id="compNameInput" required placeholder="e.g. DOOR HANGER ROLLER, TRACTION MOTOR">
-          </div>
-
-          <div class="form-row">
-            <div class="form-group col-6">
-              <label>Manufacturer Part Number:</label>
-              <input type="text" id="compPartNoInput" placeholder="e.g. EX-1001, YA043A505">
-            </div>
-            <div class="form-group col-6">
-              <label>SAP Material # (ERP Code):</label>
-              <input type="text" id="compSapInput" placeholder="e.g. 4000101">
-            </div>
-          </div>
-
-          <div class="form-row">
-            <div class="form-group col-6">
-              <label>Category:</label>
-              <select id="compCategorySelect">
-                <option value="Door System">Door System</option>
-                <option value="Traction & Machine">Traction & Machine</option>
-                <option value="Brake System">Brake System</option>
-                <option value="Drive & Inverter">Drive & Inverter</option>
-                <option value="Controller & Electronics">Controller & Electronics</option>
-                <option value="Car & Cabin">Car & Cabin</option>
-                <option value="Shaft & Hoistway">Shaft & Hoistway</option>
-                <option value="Safety & Governor">Safety & Governor</option>
-                <option value="Pit Equipment">Pit Equipment</option>
-                <option value="Escalator Specific">Escalator Specific</option>
-                <option value="Elevator Spare">Other Elevator Spare</option>
-              </select>
-            </div>
-            <div class="form-group col-6">
-              <label>Base Price (SAR):</label>
-              <input type="number" step="0.01" id="compPriceInput" placeholder="e.g. 1250.00">
-            </div>
-          </div>
-
-          <!-- Substitute Item Details (Optional) -->
-          <div class="substitute-collapsible">
-            <h4 class="collapsible-header">🔄 Substitute / Replacement Part (If applicable)</h4>
-            <div class="form-row">
-              <div class="form-group col-6">
-                <label>Sub. Material Name:</label>
-                <input type="text" id="compSubNameInput" placeholder="e.g. DOOR HANGER ROLLER (NEW)">
-              </div>
-              <div class="form-group col-6">
-                <label>Sub. Part Number:</label>
-                <input type="text" id="compSubPartInput" placeholder="e.g. EX-2001">
-              </div>
-            </div>
-            <div class="form-row">
-              <div class="form-group col-6">
-                <label>Sub. SAP#:</label>
-                <input type="text" id="compSubSapInput" placeholder="e.g. 4000102">
-              </div>
-              <div class="form-group col-6">
-                <label>SPARQS / Ref Bulletin:</label>
-                <input type="text" id="compSubSourceInput" placeholder="e.g. SPARQS I73-00458">
-              </div>
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label>Engineering Notes / Remarks:</label>
-            <textarea id="compNotesInput" rows="2" placeholder="e.g. Rated 20kW, 6204 bearing, requires bracket modification..."></textarea>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" id="cancelCompModalBtn">Cancel</button>
-          <button type="submit" class="btn btn-primary" id="saveCompModalBtn">Save to Database</button>
-        </div>
-      </form>
     </div>
   </div>
 
@@ -500,7 +404,7 @@
           <div id="altPickBlock">
             <div class="form-group">
               <label>Find the alternative part in the catalog:</label>
-              <input type="text" id="altPickInput" title=\'Search tips: dashes and spaces are ignored (YA203B30416 finds YA203B304-16). Use | to require several terms (YS* | DOR-545A). Wrap a term in "quotes" for an exact match. * and ? are wildcards.\' placeholder="name, part # or SAP#…" autocomplete="off">
+              <input type="text" id="altPickInput" title="Search tips: dashes and spaces are ignored (YA203B30416 finds YA203B304-16). Use | to require several terms (YS* | DOR-545A). Wrap a term in &quot;quotes&quot; for an exact match. * and ? are wildcards." placeholder="name, part # or SAP#…" autocomplete="off">
             </div>
             <div id="altPickResults" class="alt-pick-list"></div>
             <div id="altPicked" class="alt-picked"></div>
@@ -564,9 +468,10 @@
       <div class="lightbox-caption" id="lightboxCaption"></div>
     </div>
   </div>
-  <script src="static/ui_extras.js?v=21"></script>
-  <script src="static/app.js?v=21"></script>
-  <script src="static/alternatives.js?v=21"></script>
-  <script src="static/dup_report.js?v=21"></script>
+  <script src="static/ui_extras.js?v=22"></script>
+  <script src="static/edit_part.js?v=22"></script>
+  <script src="static/app.js?v=22"></script>
+  <script src="static/alternatives.js?v=22"></script>
+  <script src="static/dup_report.js?v=22"></script>
 </body>
 </html>

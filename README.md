@@ -1,7 +1,7 @@
 # Ultimate Database Hunter (script-free)
 
 The full original app (SAJ Project Dossier, Global Parts Catalog, Nameplate & Photo Gallery, Substitute Lineage,
-Add Part page, Project Overview / As-Built PDF hub, unit specs, photo paste with Ctrl+V, Copy/Export for Excel,
+Add Part page, Project Overview / As-Built PDF hub, unit specs, photo paste with Ctrl+V,
 datasheet PDF links) with **no `.bat`, `.cmd`, `.ps1`, `.py` or `.vbs` and no server**.
 
 It is plain HTML/CSS/JavaScript. The old server's job is done inside the browser (`static/udh_backend.js`),
@@ -42,6 +42,8 @@ Nothing is uploaded anywhere. Your data stays in your folder.
 - `"quotes"` = exact match (`"YA328C586-10"` will not match `YA328C586-100`). `*` and `?` are wildcards.
 
 ## Other features
+- **Edit Part** (pencil button, or *Details* > *Edit Part*): change the name, part #, SAP#, price, category and specifications, and the unit,
+  quantity and remarks for that project. It warns when the number already belongs to another part.
 - **Parts & Alternatives** tab: encode a part and its forward alternatives as a web (A -> B, C -> D -> E).
 - **Duplicate guard**: Add Part warns if the part # / SAP# already exists; the catalog has a "Possible duplicates" report.
 - Long lists render 100 rows at a time while you scroll. Click a part # or SAP# to copy it. Materials List columns are click-to-sort.

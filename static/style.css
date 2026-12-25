@@ -1687,21 +1687,7 @@ body.theme-dark .collapsible-header {
   padding: 1px 6px;
 }
 
-.badge-lvl-asm {
-  background: rgba(16, 185, 129, 0.14);
-  color: #047857;
-  border: 1px solid rgba(16, 185, 129, 0.32);
-  font-size: 10.5px;
-  padding: 1px 6px;
-}
 
-.badge-lvl-part {
-  background: rgba(14, 165, 233, 0.14);
-  color: #0369a1;
-  border: 1px solid rgba(14, 165, 233, 0.32);
-  font-size: 10.5px;
-  padding: 1px 6px;
-}
 
 .badge-micro {
   background: var(--bg-surface-2, rgba(148, 163, 184, 0.14));
@@ -1734,8 +1720,6 @@ body.theme-dark .collapsible-header {
 html.theme-dark .badge-sec-a { color: #93c5fd; background: rgba(59, 130, 246, 0.2); }
 html.theme-dark .badge-sec-b { color: #fcd34d; background: rgba(245, 158, 11, 0.2); }
 html.theme-dark .badge-sec-c { color: #d8b4fe; background: rgba(168, 85, 247, 0.2); }
-html.theme-dark .badge-lvl-asm { color: #6ee7b7; background: rgba(16, 185, 129, 0.2); }
-html.theme-dark .badge-lvl-part { color: #7dd3fc; background: rgba(14, 165, 233, 0.2); }
 html.theme-dark .datasheet-pill-link {
   color: #fca5a5;
   background: rgba(239, 68, 68, 0.2);
@@ -1834,3 +1818,16 @@ body.theme-dark mark.udh-hit { background: #f5c542; color: #111827; }
 .catalog-filters select { padding: 5px 8px; font-size: 13px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-card); color: var(--text-main); }
 .catalog-filters .checkbox-label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .catalog-filters .filter-stats { margin-left: auto; font-size: 13px; color: var(--text-muted); font-weight: 600; }
+
+/* Popups with a form: the middle scrolls, the buttons stay visible on small screens */
+.modal-dialog > form { display: flex; flex-direction: column; min-height: 0; }
+.modal-dialog .modal-body { min-height: 0; }
+
+/* Edit Part popup */
+.ep-shared:not(:empty) { font-size: 12px; color: var(--text-muted); background: var(--bg-page); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
+.ep-row-title { font-size: 13px; font-weight: 700; margin: 14px 0 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+
+/* Dossier: the action buttons stay visible when the table is wider than the screen */
+#dossierTable th:last-child, #dossierTable td:last-child:not([colspan]) { position: sticky; right: 0; box-shadow: -6px 0 8px -6px rgba(0,0,0,.25); white-space: nowrap; }
+#dossierTable th:last-child { z-index: 16; }
+#dossierTable td:last-child:not([colspan]) { z-index: 1; background-color: var(--bg-card); }

@@ -20,12 +20,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,300;0,400;0,500;0,700;1,400&family=Roboto+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  <script src="static/smart_search.js?v=21"></script>
-  <script src="static/udh_backup.js?v=21"></script>
-  <script src="static/udh_backend.js?v=21"></script>
-  <script src="static/ui_extras.js?v=21"></script>
-  <script src="static/ui_tweaks.js?v=21" defer></script>
-  <link rel="stylesheet" href="static/style.css?v=21">
+  <script src="static/smart_search.js?v=22"></script>
+  <script src="static/udh_backup.js?v=22"></script>
+  <script src="static/udh_backend.js?v=22"></script>
+  <script src="static/ui_extras.js?v=22"></script>
+  <script src="static/ui_tweaks.js?v=22" defer></script>
+  <link rel="stylesheet" href="static/style.css?v=22">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📑</text></svg>">
   <style>
     /* Dedicated Styling for Project Overview (Optimized for Win+Left Snapping) */
@@ -1095,7 +1095,7 @@
       </div>
     </section>
 
-    <!-- CARD 3: Parts Saturation & Commercial Readiness -->
+    <!-- CARD 3: Materials List -->
     <section class="ov-card" id="cardSaturationSection">
       <div class="ov-card-header ov-header-with-kpis">
         <div class="ov-card-title-group">
@@ -1144,7 +1144,7 @@
         <!-- Filter Toolbar -->
         <div class="parts-toolbar">
           <div class="parts-search-wrap">
-            <input type="text" id="partsSearchFilterInput" title=\'Search tips: dashes and spaces are ignored (YA203B30416 finds YA203B304-16). Use | to require several terms (YS* | DOR-545A). Wrap a term in "quotes" for an exact match. * and ? are wildcards.\' class="parts-filter-search" placeholder="🔍 Search parts in this SAJ..." autocomplete="off">
+            <input type="text" id="partsSearchFilterInput" title="Search tips: dashes and spaces are ignored (YA203B30416 finds YA203B304-16). Use | to require several terms (YS* | DOR-545A). Wrap a term in &quot;quotes&quot; for an exact match. * and ? are wildcards." class="parts-filter-search" placeholder="🔍 Search parts in this SAJ..." autocomplete="off">
             <button type="button" id="partsSearchClearBtn" class="parts-search-clear" title="Clear search" aria-label="Clear search" hidden>✕</button>
           </div>
         </div>
@@ -1252,24 +1252,6 @@
     </div>
   </div>
 
-  <!-- MODAL 2: Interactive PDF Viewer -->
-  <div class="ov-modal-backdrop" id="pdfViewerModalBackdrop">
-    <div class="ov-modal-dialog modal-wide">
-      <div class="ov-modal-header">
-        <div class="ov-modal-title" id="pdfViewerTitle">📄 As-Built Document Viewer</div>
-        <div style="display:flex; gap:8px; align-items:center;">
-          <a id="pdfNewTabLink" href="#" target="_blank" class="btn btn-secondary btn-sm" style="font-size:12px;">
-            ↗ Open in New Tab
-          </a>
-          <button class="ov-modal-close" id="closePdfViewerBtn">✕</button>
-        </div>
-      </div>
-      <div class="ov-modal-body" style="padding: 10px;">
-        <iframe id="pdfViewerIframe" class="pdf-viewer-frame" src="about:blank"></iframe>
-      </div>
-    </div>
-  </div>
-
   <!-- MODAL 3: Component Detail Quick Inspector -->
   <div class="ov-modal-backdrop" id="compDetailModalBackdrop">
     <div class="ov-modal-dialog">
@@ -1282,7 +1264,7 @@
       </div>
       <div class="ov-modal-footer">
         <button id="closeCompDetailFooterBtn" class="btn btn-secondary">Close</button>
-        <button id="editPartInAddFormBtn" class="btn btn-primary">✏️ Edit in Add Part Form</button>
+        <button id="editPartInAddFormBtn" class="btn btn-primary">✏️ Edit Part</button>
       </div>
     </div>
   </div>
@@ -1307,7 +1289,6 @@
     // --- Init ---
     document.addEventListener('DOMContentLoaded', () => {
       initTheme();
-      setupHeartbeat();
       setupBroadcastChannel();
       setupEventListeners();
 
@@ -1318,18 +1299,13 @@
       loadProjects(sajParam);
     });
 
-    // High-Resilience Watchdog Heartbeat delegated to Web Worker (heartbeat.js)
-    function setupHeartbeat() {
-      if (window.UDH_Heartbeat) {
-        window.UDH_Heartbeat.init();
-      }
-    }
-
     // Cross-tab real-time sync
+    let syncChannel = null;                            // one channel per page: a page never hears its own messages
     function setupBroadcastChannel() {
       try {
         if (typeof BroadcastChannel !== 'undefined') {
           const channel = new BroadcastChannel('udh_channel');
+          syncChannel = channel;
           channel.onmessage = (event) => {
             if (!event.data) return;
             if (event.data.type === 'theme_changed' && event.data.theme) {
@@ -1347,6 +1323,11 @@
         console.warn('BroadcastChannel sync unavailable:', e);
       }
 
+      document.addEventListener('udh:part-edited', () => {
+        broadcastChange('project_updated', state.currentSaj);
+        loadProjectDossier(state.currentSaj);
+      });
+
       window.addEventListener('storage', (e) => {
         if (e.key === 'udh_theme' && e.newValue) {
           applyTheme(e.newValue);
@@ -1356,9 +1337,8 @@
 
     function broadcastChange(type, dataOrSaj) {
       try {
-        if (typeof BroadcastChannel !== 'undefined') {
-          const channel = new BroadcastChannel('udh_channel');
-          channel.postMessage({
+        if (syncChannel) {
+          syncChannel.postMessage({
             type: type,
             saj: type === 'theme_changed' ? undefined : dataOrSaj,
             theme: type === 'theme_changed' ? dataOrSaj : undefined,
@@ -1474,17 +1454,15 @@
         }
       });
 
-      // PDF Viewer Modal
-      document.getElementById('closePdfViewerBtn').addEventListener('click', () => closePdfViewer());
-
       // Component Detail Modal
       document.getElementById('closeCompDetailBtn').addEventListener('click', () => closeCompDetail());
       document.getElementById('closeCompDetailFooterBtn').addEventListener('click', () => closeCompDetail());
       document.getElementById('editPartInAddFormBtn').addEventListener('click', () => {
         if (state.selectedCompForDetail) {
           const comp = state.selectedCompForDetail;
+          const rowId = state.selectedRowId;
           closeCompDetail();
-          openAddPartPage(comp);
+          openEditPart(comp.id, rowId);
         }
       });
 
@@ -1660,13 +1638,13 @@
           ${u.notes ? `<div style="font-size:11.5px; color:var(--text-muted); font-style:italic;">"${escapeHtml(u.notes)}"</div>` : ''}
 
           <div class="unit-box-footer">
-            <button class="unit-edit-btn" onclick="openUnitModal('${escapeJsString(u.unit_label)}')">
+            <button class="unit-edit-btn" onclick="openUnitModal(${udhJsArg(u.unit_label)})">
               ✏️ ${u.auto ? 'Add Specifications' : 'Edit Specifications'}
             </button>
-            <button class="unit-edit-btn" onclick="openAddPartPageForUnit('${escapeJsString(u.unit_label)}')">
+            <button class="unit-edit-btn" onclick="openAddPartPageForUnit(${udhJsArg(u.unit_label)})">
               ➕ Add Part to this Unit
             </button>
-            ${u.auto ? '<span class="unit-auto-tag" title="This unit is listed because parts are logged under it. There is no saved card to delete yet.">From parts list</span>' : `<button class="unit-edit-btn unit-delete-btn" onclick="deleteUnitSpecification('${escapeJsString(u.unit_label)}')" title="Remove this unit card (parts are not deleted)">
+            ${u.auto ? '<span class="unit-auto-tag" title="This unit is listed because parts are logged under it. There is no saved card to delete yet.">From parts list</span>' : `<button class="unit-edit-btn unit-delete-btn" onclick="deleteUnitSpecification(${udhJsArg(u.unit_label)})" title="Remove this unit card (parts are not deleted)">
               🗑 Delete
             </button>`}
           </div>
@@ -1723,7 +1701,7 @@
               <a href="${escapeHtml(fileUrl)}" download="${escapeHtml(doc.file_name)}" class="btn btn-secondary btn-sm" style="font-size:11.5px; padding:3px 8px; text-decoration:none;">
                 ⬇️ Download
               </a>
-              <button class="btn btn-secondary btn-sm" style="font-size:11.5px; padding:3px 8px; color:var(--danger);" onclick="deletePdfDocument(${doc.id}, '${escapeJsString(doc.file_name)}')">
+              <button class="btn btn-secondary btn-sm" style="font-size:11.5px; padding:3px 8px; color:var(--danger);" onclick="deletePdfDocument(${doc.id}, ${udhJsArg(doc.file_name)})">
                 🗑️
               </button>
             </div>
@@ -1827,20 +1805,7 @@
       }
     }
 
-    // --- PDF Viewer Modal ---
-    function openPdfViewer(url, title) {
-      document.getElementById('pdfViewerTitle').textContent = `📄 ${title}`;
-      document.getElementById('pdfViewerIframe').src = url;
-      document.getElementById('pdfNewTabLink').href = url;
-      document.getElementById('pdfViewerModalBackdrop').classList.add('show');
-    }
-
-    function closePdfViewer() {
-      document.getElementById('pdfViewerIframe').src = 'about:blank';
-      document.getElementById('pdfViewerModalBackdrop').classList.remove('show');
-    }
-
-    // --- Render Card 3: Saturation & Commercial Readiness ---
+    // --- Render Card 3: Materials List ---
     function renderReadinessAndParts(components) {
       const total = components.length;
 
@@ -1984,7 +1949,7 @@
           <td><span style="font-weight:700; font-size:11.5px; background:var(--badge-bg); padding:2px 6px; border-radius:3px;">${escapeHtml(c.unit_label || 'All')}</span></td>
           <td><span style="font-size:11.5px; color:var(--text-muted);">${escapeHtml(c.category || 'Spare')}</span></td>
           <td>
-            <a href="javascript:void(0)" style="font-weight:700; color:var(--text-main); text-decoration:none;" onclick="openCompDetail(${c.component_id})">
+            <a href="javascript:void(0)" style="font-weight:700; color:var(--text-main); text-decoration:none;" onclick="openCompDetail(${c.component_id}, ${c.project_component_id})">
               ${hlq(c.material_name)}
             </a>
           </td>
@@ -1993,10 +1958,10 @@
           <td>${priceHtml}</td>
           <td>${subHtml}</td>
           <td style="text-align: right; white-space: nowrap;">
-            <button class="btn btn-secondary btn-sm" style="font-size:11px; padding:3px 6px;" onclick="openCompDetail(${c.component_id})" title="View complete details">
+            <button class="btn btn-secondary btn-sm" style="font-size:11px; padding:3px 6px;" onclick="openCompDetail(${c.component_id}, ${c.project_component_id})" title="View complete details">
               🔍
             </button>
-            <button class="btn btn-primary btn-sm" style="font-size:11px; padding:3px 6px;" onclick="openAddPartPageForEdit(${c.component_id})" title="Add/Edit in Add Part Page">
+            <button class="btn btn-primary btn-sm" style="font-size:11px; padding:3px 6px;" onclick="openEditPart(${c.component_id}, ${c.project_component_id})" title="Edit this part">
               ✏️
             </button>
           </td>
@@ -2006,12 +1971,13 @@
     }
 
     // --- Component Detail Modal ---
-    async function openCompDetail(compId) {
+    async function openCompDetail(compId, rowId = null) {
       try {
         const res = await fetch(`/api/components/${compId}`);
         if (!res.ok) throw new Error('Not found');
         const c = await res.json();
         state.selectedCompForDetail = c;
+        state.selectedRowId = rowId;
 
         document.getElementById('compDetailTitle').textContent = `⚙️ ${c.material_name}`;
 
@@ -2030,7 +1996,7 @@
         const photosHtml = (c.media && c.media.length > 0)
           ? `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;">
               ${c.media.map(m => `
-                <img src="/${m.file_path}" style="width:70px; height:70px; object-fit:cover; border-radius:4px; border:1px solid var(--border);" alt="photo">
+                <img src="/${escapeHtml(m.file_path)}" style="width:70px; height:70px; object-fit:cover; border-radius:4px; border:1px solid var(--border);" alt="photo">
               `).join('')}
              </div>`
           : '<div style="color:var(--text-muted); font-size:12px; margin-top:4px;">No photos attached.</div>';
@@ -2080,16 +2046,16 @@
       const sap = prompt('Enter 7-digit SAP Material # for this component:');
       if (sap && sap.trim()) {
         try {
-          const res = await fetch('/api/project-components', {
+          const send = async (allow_duplicate) => (await fetch('/api/project-components', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              saj: state.currentSaj || 'GENERAL',
-              component_id: compId,
-              sap_number: sap.trim()
-            })
-          });
-          const data = await res.json();
+            body: JSON.stringify({ saj: state.currentSaj || 'GENERAL', component_id: compId, sap_number: sap.trim(), allow_duplicate })
+          })).json();
+          let data = await send(false);
+          if (data.status === 'duplicate') {
+            if (!confirm(data.message + '\n\nUse it here too?')) return;
+            data = await send(true);
+          }
           if (data.status === 'ok') {
             showToast('✅ SAP# assigned successfully');
             broadcastChange('part_added', state.currentSaj);
@@ -2220,28 +2186,13 @@
     }
 
     // --- Shortcuts & Navigation ---
-    function openAddPartPage(comp = null) {
-      let url = `add_part.html?saj=${encodeURIComponent(state.currentSaj)}`;
-      if (comp && comp.oem_part_number) {
-        url += `&part=${encodeURIComponent(comp.oem_part_number)}`;
-      }
-      window.open(url, '_blank');
+    function openAddPartPage() {
+      window.open(`add_part.html?saj=${encodeURIComponent(state.currentSaj)}`, '_blank');
     }
 
     function openAddPartPageForUnit(unitLabel) {
       const url = `add_part.html?saj=${encodeURIComponent(state.currentSaj)}&unit=${encodeURIComponent(unitLabel)}`;
       window.open(url, '_blank');
-    }
-
-    function openAddPartPageForEdit(compId) {
-      if (state.dossier && state.dossier.components) {
-        const c = state.dossier.components.find(x => x.component_id === compId);
-        if (c) {
-          openAddPartPage(c);
-          return;
-        }
-      }
-      openAddPartPage();
     }
 
     // --- Helpers ---
@@ -2273,11 +2224,6 @@
         .replace(/'/g, '&#039;');
     }
 
-    function escapeJsString(str) {
-      if (!str) return '';
-      return String(str).replace(/'/g, "\\'").replace(/"/g, '\\"');
-    }
-  
     // Keep the pinned parts-card header/filter bar/column titles stacked correctly on any screen size
     (function syncOverviewSticky() {
       const root = document.documentElement;
@@ -2302,5 +2248,6 @@
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
     })();
   </script>
+  <script src="static/edit_part.js?v=22"></script>
 </body>
 </html>

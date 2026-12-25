@@ -14,11 +14,6 @@ let appState = {
   activeTab: 'tab-project-dossier'
 };
 
-function normalizeDwgStem(val) {
-  if (!val) return '';
-  return String(val).trim().toLowerCase().replace(/^(ya|ba|ca|km|ye|be|ka|bx|ke|yx)/i, '');
-}
-
 function hl(text, query) {
   return query ? window.UDHSearch.highlight(text, query) : escapeHtml(text);
 }
@@ -27,9 +22,7 @@ function makeCopyBadge(cls, copyValue, toastMsg, titleText, displayText = null, 
   const rawVal = copyValue == null ? '' : String(copyValue).trim();
   const label = displayText != null ? String(displayText) : rawVal;
   if (!rawVal) return `<span class="badge ${cls}">${escapeHtml(label || '-')}</span>`;
-  const jsVal = rawVal.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-  const jsMsg = String(toastMsg || 'Copied!').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-  return `<span class="badge ${cls} copy-pill" title="${escapeHtml(titleText || ('Click to copy: ' + rawVal))}" onclick="event.stopPropagation();copyToClipboard('${jsVal}', '${jsMsg}')">${hl(label, hlQuery)}</span>`;
+  return `<span class="badge ${cls} copy-pill" title="${escapeHtml(titleText || ('Click to copy: ' + rawVal))}" onclick="event.stopPropagation();copyToClipboard(${udhJsArg(rawVal)}, ${udhJsArg(toastMsg || 'Copied!')})">${hl(label, hlQuery)}</span>`;
 }
 
 // Measures the pinned areas of the dossier so the filter bar and table can be sized to fit the screen
@@ -241,7 +234,6 @@ function setupEventListeners() {
   // Gallery filter
   document.getElementById('galleryCategoryFilter').addEventListener('change', renderGallery);
 
-  // Copy LAN link
   // Modals
   document.getElementById('openNewProjectModalBtn').addEventListener('click', () => openModal('projectModal'));
   document.getElementById('closeProjModalBtn').addEventListener('click', () => closeModal('projectModal'));
@@ -270,8 +262,6 @@ function setupEventListeners() {
       window.open(url, '_blank');
     });
   }
-  document.getElementById('closeCompModalBtn').addEventListener('click', () => closeModal('componentModal'));
-  document.getElementById('cancelCompModalBtn').addEventListener('click', () => closeModal('componentModal'));
 
   // Details Modal
   const closeDetBtn = document.getElementById('closeDetailsModalBtn');
@@ -281,7 +271,6 @@ function setupEventListeners() {
 
   // Forms
   document.getElementById('projectForm').addEventListener('submit', handleNewProjectSubmit);
-  document.getElementById('componentForm').addEventListener('submit', handleNewComponentSubmit);
 
   // Lightbox
   document.getElementById('closeLightboxBtn').addEventListener('click', () => {
@@ -345,6 +334,7 @@ function setupCrossTabSync() {
   if (typeof BroadcastChannel !== 'undefined') {
     try {
       const channel = new BroadcastChannel('udh_channel');
+      appState.channel = channel;
       channel.onmessage = (event) => {
         if (!event.data) return;
 
@@ -365,6 +355,14 @@ function setupCrossTabSync() {
       console.warn('BroadcastChannel error', e);
     }
   }
+
+  // A part was edited on this page: refresh what is on screen and tell the other tabs
+  document.addEventListener('udh:part-edited', () => {
+    if (appState.currentSaj) selectProject(appState.currentSaj);
+    if (appState.activeTab === 'tab-global-catalog') loadGlobalCatalog();
+    loadServerStatus();
+    if (appState.channel) appState.channel.postMessage({ type: 'project_updated', saj: appState.currentSaj });
+  });
 
   window.addEventListener('storage', (e) => {
     if (e.key === 'udh_theme' && e.newValue) {
@@ -417,11 +415,11 @@ function renderProjectsList() {
 
     el.innerHTML = `
       <div class="project-item-header">
-        <span class="project-item-saj">SAJ ${p.saj}</span>
+        <span class="project-item-saj">SAJ ${escapeHtml(p.saj)}</span>
         <span class="project-item-count">${p.total_parts || 0} parts</span>
       </div>
-      <div class="project-item-name" title="${p.project_name || ''}">${p.project_name || 'Project ' + p.saj}</div>
-      <div class="project-item-meta">${p.city || ''} ${p.client_customer ? '• ' + p.client_customer : ''}</div>
+      <div class="project-item-name" title="${escapeHtml(p.project_name)}">${escapeHtml(p.project_name || 'Project ' + p.saj)}</div>
+      <div class="project-item-meta">${escapeHtml(p.city)} ${p.client_customer ? '• ' + escapeHtml(p.client_customer) : ''}</div>
     `;
 
     el.addEventListener('click', () => selectProject(p.saj));
@@ -498,7 +496,7 @@ function renderBannerSpecSummary(dossier) {
   if (dossier.units && Array.isArray(dossier.units) && dossier.units.length > 0) {
     chips.push(`<span class="spec-pill">🛗 ${dossier.units.length} Unit${dossier.units.length > 1 ? 's' : ''}</span>`);
   } else if (unitsSet.size > 0) {
-    const unitList = unitsSet.size <= 4 ? ` (${Array.from(unitsSet).sort().join(', ')})` : '';
+    const unitList = unitsSet.size <= 4 ? ` (${escapeHtml(Array.from(unitsSet).sort().join(', '))})` : '';
     chips.push(`<span class="spec-pill">🛗 ${unitsSet.size} Unit${unitsSet.size > 1 ? 's' : ''}${unitList}</span>`);
   }
 
@@ -606,6 +604,7 @@ function renderDossierTable(parts) {
 
   const filtered = parts.filter(matchesDossierStateFilters);
 
+  appState.shownParts = filtered;                      // pasted photos can go to any of these
   document.getElementById('dossierPartCount').textContent = `Showing ${filtered.length} components`;
 
   if (filtered.length === 0) {
@@ -649,7 +648,7 @@ function renderDossierTable(parts) {
       const first = p.media[0];
       mediaHtml = `
         <div style="display:flex;align-items:center;gap:6px;">
-          <img src="/${first.file_path}" class="media-thumbnail-preview" alt="${first.file_name}" onclick="openLightbox('/${first.file_path}', '${escapeHtml(first.caption || first.file_name)}')">
+          <img src="/${escapeHtml(first.file_path)}" class="media-thumbnail-preview" alt="${escapeHtml(first.file_name)}" onclick="openLightbox(${udhJsArg('/' + first.file_path)}, ${udhJsArg(first.caption || first.file_name)})">
           <span style="font-size:11px;color:var(--text-muted);">${p.media.length > 1 ? '+' + (p.media.length - 1) : ''}</span>
         </div>
       `;
@@ -659,7 +658,7 @@ function renderDossierTable(parts) {
     const itemLabel = p.item_no ? `Item ${p.item_no}` : (p.category || '-');
 
     tr.innerHTML = `
-      <td><strong>${p.unit_label || 'All'}</strong></td>
+      <td><strong>${escapeHtml(p.unit_label || 'All')}</strong></td>
       <td><span class="badge badge-category">${escapeHtml(itemLabel)}</span></td>
       <td><strong>${hl(p.material_name, dq)}</strong>${metaChipsHtml}</td>
       <td>${partNoHtml}</td>
@@ -670,6 +669,7 @@ function renderDossierTable(parts) {
       <td style="max-width:220px;font-size:12px;color:var(--text-muted);">${escapeHtml(p.specifications || p.project_notes || '')}</td>
       <td class="text-right">
         <button class="btn btn-secondary btn-sm" title="View details, usage across sites, and lineage" onclick="showComponentDetails(${p.component_id})">Details</button>
+        <button class="btn btn-secondary btn-sm" title="Edit this part" onclick="openEditPart(${p.component_id}, ${p.project_component_id})">✏️</button>
         <button class="btn btn-secondary btn-sm" title="Delete from project" onclick="deleteProjectComponent(${p.project_component_id})">🗑️</button>
       </td>
     `;
@@ -795,7 +795,7 @@ function renderCatalogTable(components) {
       : `<span class="text-muted">-</span>`;
 
     const usedInHtml = c.saj
-      ? `<span class="badge badge-category" style="cursor:pointer;" onclick="selectProject('${c.saj}');switchTab('tab-project-dossier');">🏢 SAJ ${c.saj} (${c.unit_label || 'All'})</span>`
+      ? `<span class="badge badge-category" style="cursor:pointer;" onclick="selectProject(${udhJsArg(c.saj)});switchTab('tab-project-dossier');">🏢 SAJ ${escapeHtml(c.saj)} (${escapeHtml(c.unit_label || 'All')})</span>`
       : `<span class="text-muted">Master Only</span>`;
 
     let subHtml = `<span class="text-muted">-</span>`;
@@ -865,8 +865,8 @@ async function showComponentDetails(compId) {
       usagesHtml = `
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;">
           ${comp.usages.map(u => `
-            <span class="badge badge-category" style="cursor:pointer;" onclick="closeModal('componentDetailsModal');selectProject('${u.saj}');">
-              🏢 SAJ ${u.saj} (${u.unit_label || 'All'}) - ${escapeHtml(u.project_name || '')}
+            <span class="badge badge-category" style="cursor:pointer;" onclick="closeModal('componentDetailsModal');selectProject(${udhJsArg(u.saj)});switchTab('tab-project-dossier');">
+              🏢 SAJ ${escapeHtml(u.saj)} (${escapeHtml(u.unit_label || 'All')}) - ${escapeHtml(u.project_name || '')}
             </span>
           `).join('')}
         </div>
@@ -897,8 +897,8 @@ async function showComponentDetails(compId) {
       mediaHtml = `
         <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:6px;">
           ${comp.media.map(m => `
-            <div style="cursor:pointer;" onclick="openLightbox('/${m.file_path}', '${escapeHtml(m.caption || comp.material_name)}')">
-              <img src="/${m.file_path}" style="width:70px;height:70px;object-fit:cover;border-radius:6px;border:1px solid var(--border);">
+            <div style="cursor:pointer;" onclick="openLightbox(${udhJsArg('/' + m.file_path)}, ${udhJsArg(m.caption || comp.material_name)})">
+              <img src="/${escapeHtml(m.file_path)}" style="width:70px;height:70px;object-fit:cover;border-radius:6px;border:1px solid var(--border);">
               <div style="font-size:10px;color:var(--text-muted);max-width:70px;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(m.category)}</div>
             </div>
           `).join('')}
@@ -912,14 +912,14 @@ async function showComponentDetails(compId) {
           <div>
             <div style="font-size:15px;font-weight:800;">${escapeHtml(comp.material_name)}</div>
             <div style="margin-top:4px;display:flex;gap:6px;align-items:center;">
-              <span class="badge badge-category">${comp.category || 'Spare'}</span>
+              <span class="badge badge-category">${escapeHtml(comp.category || 'Spare')}</span>
               ${makeCopyBadge('badge-part', comp.oem_part_number || '', 'Part# copied!', 'Click to copy Part#', comp.oem_part_number || 'No Part#')}
               ${comp.sap_number ? makeCopyBadge('badge-sap', comp.sap_number, 'SAP# copied!', 'Click to copy SAP#') : '<span class="badge badge-missing">Missing SAP</span>'}
             </div>
           </div>
           <div style="text-align:right;">
             <div style="font-size:11px;color:var(--text-muted);font-weight:700;">BASE PRICE</div>
-            <div style="font-size:16px;font-weight:800;color:var(--primary);">${comp.base_price ? parseFloat(comp.base_price).toFixed(2) + ' ' + (comp.currency || 'SAR') : 'TBC'}</div>
+            <div style="font-size:16px;font-weight:800;color:var(--primary);">${comp.base_price ? parseFloat(comp.base_price).toFixed(2) + ' ' + escapeHtml(comp.currency || 'SAR') : 'TBC'}</div>
           </div>
         </div>
 
@@ -960,6 +960,7 @@ async function showComponentDetails(compId) {
       </div>
     `;
 
+    document.getElementById('editDetailsBtn').onclick = () => { closeModal('componentDetailsModal'); openEditPart(comp.id); };
     openModal('componentDetailsModal');
   } catch (err) {
     alert('Failed to load component details: ' + err);
@@ -973,48 +974,42 @@ async function renderGallery() {
   container.innerHTML = '<div class="loading-spinner">Loading gallery...</div>';
 
   try {
-    const res = await fetch('/api/components?limit=1000');
+    const res = await fetch('/api/media');
     const data = await res.json();
-    const components = data.components || [];
-
+    if (!res.ok) throw new Error(data.message);
     const filterCat = document.getElementById('galleryCategoryFilter').value;
+    const items = (data.media || []).filter(m => filterCat === 'All' || m.category === filterCat);
     container.innerHTML = '';
 
-    let totalRendered = 0;
-    for (const c of components) {
-      if (c.media_count > 0) {
-        const dRes = await fetch(`/api/components/${c.component_id}`);
-        const detail = await dRes.json();
-        (detail.media || []).forEach(m => {
-          if (filterCat !== 'All' && m.category !== filterCat) return;
-
-          totalRendered++;
-          const card = document.createElement('div');
-          card.className = 'gallery-card';
-          card.innerHTML = `
-            <div class="gallery-card-img-wrapper" onclick="openLightbox('/${m.file_path}', '${escapeHtml(m.caption || detail.material_name)}')">
-              <img src="/${m.file_path}" alt="${m.file_name}" loading="lazy">
-            </div>
-            <div class="gallery-card-body">
-              <div class="gallery-card-title">${escapeHtml(detail.material_name)}</div>
-              <div class="gallery-card-meta">
-                <span>Part: ${detail.oem_part_number || '-'}</span> • <span>SAP: ${detail.sap_number || '-'}</span>
-              </div>
-              <div style="margin-top:6px;">
-                <span class="badge badge-category">${m.category}</span>
-              </div>
-            </div>
-          `;
-          container.appendChild(card);
-        });
-      }
-    }
+    const totalRendered = items.length;
+    const cards = document.createDocumentFragment();
+    items.forEach(m => {
+      const card = document.createElement('div');
+      card.className = 'gallery-card';
+      card.innerHTML = `
+        <div class="gallery-card-img-wrapper" onclick="openLightbox(${udhJsArg('/' + m.file_path)}, ${udhJsArg(m.caption || m.material_name)})">
+          <img src="/${escapeHtml(m.file_path)}" alt="${escapeHtml(m.file_name)}" loading="lazy">
+        </div>
+        <div class="gallery-card-body">
+          <div class="gallery-card-title">${escapeHtml(m.material_name)}</div>
+          <div class="gallery-card-meta">
+            <span>Part: ${escapeHtml(m.oem_part_number || '-')}</span> • <span>SAP: ${escapeHtml(m.sap_number || '-')}</span>
+          </div>
+          <div style="margin-top:6px;">
+            <span class="badge badge-category">${escapeHtml(m.category)}</span>
+          </div>
+        </div>
+      `;
+      cards.appendChild(card);
+    });
+    container.appendChild(cards);
 
     if (totalRendered === 0) {
       container.innerHTML = '<div class="text-center text-muted" style="grid-column: 1/-1; padding: 40px;">No media found. You can upload photos to any component using Ctrl+V or the Add Component dialog.</div>';
     }
   } catch (err) {
     console.error('Gallery render failed', err);
+    container.innerHTML = '<div class="text-center text-muted" style="grid-column: 1/-1; padding: 40px;">The gallery could not be loaded. Press Refresh to try again.</div>';
   }
 }
 
@@ -1123,43 +1118,6 @@ async function handleNewProjectSubmit(e) {
   }
 }
 
-async function handleNewComponentSubmit(e) {
-  e.preventDefault();
-  const payload = {
-    saj: document.getElementById('compSajInput').value.trim(),
-    unit_label: document.getElementById('compUnitInput').value.trim() || 'All',
-    material_name: document.getElementById('compNameInput').value.trim(),
-    oem_part_number: document.getElementById('compPartNoInput').value.trim(),
-    sap_number: document.getElementById('compSapInput').value.trim(),
-    category: document.getElementById('compCategorySelect').value,
-    base_price: document.getElementById('compPriceInput').value ? parseFloat(document.getElementById('compPriceInput').value) : null,
-    sub_material_name: document.getElementById('compSubNameInput').value.trim(),
-    sub_part_number: document.getElementById('compSubPartInput').value.trim(),
-    sub_sap_number: document.getElementById('compSubSapInput').value.trim(),
-    sub_source: document.getElementById('compSubSourceInput').value.trim(),
-    notes: document.getElementById('compNotesInput').value.trim()
-  };
-
-  try {
-    const res = await fetch('/api/project-components', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    const result = await res.json();
-    if (result.status === 'ok') {
-      closeModal('componentModal');
-      document.getElementById('componentForm').reset();
-      await selectProject(payload.saj);
-      loadServerStatus();
-    } else {
-      alert(result.message || 'Error saving component');
-    }
-  } catch (err) {
-    alert('Network error while saving component: ' + err);
-  }
-}
-
 async function deleteProjectComponent(pcId) {
   if (!confirm('Are you sure you want to remove this component from the project?')) return;
   try {
@@ -1178,12 +1136,16 @@ async function promptAssignSap(compId) {
   const sap = prompt('Enter 7-digit SAP Material # for this component:');
   if (!sap || !sap.trim()) return;
   try {
-    const res = await fetch('/api/project-components', {
+    const send = async (allow_duplicate) => (await fetch('/api/project-components', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ saj: appState.currentSaj || 'GENERAL', component_id: compId, sap_number: sap.trim() })
-    });
-    const data = await res.json();
+      body: JSON.stringify({ saj: appState.currentSaj || 'GENERAL', component_id: compId, sap_number: sap.trim(), allow_duplicate })
+    })).json();
+    let data = await send(false);
+    if (data.status === 'duplicate') {
+      if (!confirm(data.message + '\n\nUse it here too?')) return;
+      data = await send(true);
+    }
     if (data.status !== 'ok') throw new Error(data.message || 'not saved');
     showToast('✅ SAP# saved');
     if (appState.currentSaj) selectProject(appState.currentSaj);
@@ -1217,17 +1179,19 @@ function handlePastedImage(dataUrl) {
     return;
   }
 
-  const parts = appState.currentProjectDossier.components;
+  const parts = appState.shownParts || [];
+  if (!parts.length) { alert('No part is shown right now. Clear the search first, then paste again.'); return; }
   let promptText = 'Select which component to attach this photo to:\n\n';
   parts.slice(0, 15).forEach((p, idx) => {
     promptText += `${idx + 1}. ${p.material_name} (${p.oem_part_number || p.sap_number || 'No Part#'})\n`;
   });
+  if (parts.length > 15) promptText += `...and ${parts.length - 15} more. To reach another part, press Cancel, search for it, then paste again.\n`;
   promptText += '\nEnter component number (1-' + Math.min(parts.length, 15) + '):';
 
-  const choice = prompt(promptText, '1');
+  const choice = prompt(promptText, parts.length === 1 ? '1' : '');
   if (!choice) return;
   const idx = parseInt(choice) - 1;
-  if (idx >= 0 && idx < parts.length) {
+  if (idx >= 0 && idx < Math.min(parts.length, 15)) {
     const targetComp = parts[idx];
     const category = prompt('Tag for this photo (Nameplate / Damaged / Replacement / Original / Wiring):', 'Nameplate') || 'Nameplate';
     const caption = prompt('Caption / Note for this photo:', targetComp.material_name) || '';

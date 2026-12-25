@@ -29,7 +29,6 @@
   // PowerShell truthiness for JSON scalars: null, "", 0 and false are false
   const truthy = (v) => !(v === null || v === undefined || v === '' || v === 0 || v === false);
   const cleanSajKey = (v) => str(v).replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
-  const stem = (v) => (trim(v) ? trim(v).toLowerCase().replace(/^(ya|ba|ca|km|ye|be|ka|bx|ke|yx)/, '') : '');
   const pad = (n) => String(n).padStart(2, '0');
   const localStamp = () => {
     const d = new Date();
@@ -635,7 +634,7 @@
   function usagesOf(db, compId) {
     return db.project_components.filter((pc) => idEq(pc.component_id, compId)).map((pc) => {
       const pr = db.projects.find((x) => ci(trim(x.saj), trim(pc.saj)));
-      return { project_component_id: pc.id, saj: pc.saj, unit_label: pc.unit_label, quantity: pc.quantity, project_name: pr ? (pr.project_name || '') : '' };
+      return { project_component_id: pc.id, saj: pc.saj, unit_label: pc.unit_label, quantity: pc.quantity, notes: pc.notes, project_name: pr ? (pr.project_name || '') : '' };
     });
   }
 
@@ -670,7 +669,11 @@
       if (truthy(p.component_id) && !truthy(p.material_name) && !truthy(p.oem_part_number)) {
         const c = findComponent(db, p.component_id);
         if (!c) return notFound('Component not found');
-        if (truthy(p.sap_number)) c.sap_number = trim(p.sap_number);
+        if (truthy(p.sap_number)) {
+          const other = db.components.find((x) => !idEq(x.id, c.id) && sameSap(x.sap_number, p.sap_number));
+          if (other && !p.allow_duplicate) return duplicateReply(other);
+          c.sap_number = trim(p.sap_number);
+        }
         await writeDb(db);
         return ok({ status: 'ok', message: 'Saved successfully', component_id: c.id, project_component_id: null });
       }
@@ -898,6 +901,18 @@
       }
       return ok({ status: 'ok', message: 'Uploaded', media_id: entry.id, file_path: entry.file_path, file_name: entry.file_name, file_size: entry.file_size });
     });
+  }
+
+  /** All photos attached to parts, with the part's details (one read for the whole gallery). */
+  async function routeMediaList() {
+    const db = await readDb();
+    const byId = new Map(db.components.map((c) => [str(c.id).trim(), c]));
+    const media = [];
+    db.media.forEach((m) => {
+      const c = ci(m.entity_type, 'component') ? byId.get(str(m.entity_id).trim()) : null;
+      if (c) media.push({ ...m, component_id: c.id, material_name: c.material_name, oem_part_number: c.oem_part_number, sap_number: c.sap_number });
+    });
+    return ok({ count: media.length, media });
   }
 
   async function routeDeleteMedia(idStr) {
@@ -1138,6 +1153,39 @@
     });
   }
 
+  /** Edit an existing part; `row` (optional) also edits one project's unit, quantity and remarks. All or nothing. */
+  async function routeUpdatePart(p) {
+    return withLock(async () => {
+      const db = await readDb();
+      const c = findComponent(db, p.component_id);
+      if (!c) return notFound('Part not found');
+      const name = trim(p.material_name), pn = trim(p.oem_part_number), sap = trim(p.sap_number);
+      if (!name) return badRequest('Enter a name for the part.');
+      const price = trim(p.base_price) === '' ? null : Number(p.base_price);
+      if (price !== null && !(price >= 0 && Number.isFinite(price))) return badRequest('The price must be a number of 0 or more.');
+      let row = null, qty = 1;
+      if (p.row) {
+        row = db.project_components.find((x) => idEq(x.id, p.row.project_component_id) && idEq(x.component_id, c.id));
+        if (!row) return notFound('This part is no longer in that project.');
+        qty = Number(trim(p.row.quantity) || 1);
+        if (!Number.isInteger(qty) || qty < 1) return badRequest('The quantity must be a whole number of 1 or more.');
+      }
+      if (!p.allow_duplicate) {                        // only when a number was changed into one that another part already has
+        const dup = db.components.find((x) => !idEq(x.id, c.id)
+          && ((!global.UDHSearch.sameCode(pn, c.oem_part_number) && global.UDHSearch.sameCode(pn, x.oem_part_number)) || (!sameSap(sap, c.sap_number) && sameSap(sap, x.sap_number))));
+        if (dup) return duplicateReply(dup);
+      }
+      const set = (o, k, v) => { if (str(o[k]) !== str(v)) o[k] = v; };   // untouched fields keep their stored form
+      set(c, 'material_name', name); set(c, 'oem_part_number', pn); set(c, 'sap_number', sap); set(c, 'base_price', price || null);
+      if (truthy(p.category)) set(c, 'category', trim(p.category));
+      set(c, 'specifications', str(p.specifications));
+      if (row) { set(row, 'unit_label', trim(p.row.unit_label) || 'All'); set(row, 'quantity', qty); set(row, 'notes', str(p.row.notes)); }
+      await writeDb(db);
+      return ok({ status: 'ok', message: 'Saved', component_id: c.id });
+    });
+  }
+  const duplicateReply = (x) => ({ status: 409, json: { status: 'duplicate', component_id: x.id, message: 'Another part already has this number: ' + (x.material_name || '(no name)') + ' (part # ' + (x.oem_part_number || '-') + ', SAP# ' + (x.sap_number || '-') + ').' } });
+
   async function routeCreatePart(p) {
     return withLock(async () => {
       const db = await readDb();
@@ -1173,9 +1221,11 @@
     }
     if (p.startsWith('/api/projects/') && method === 'GET') return routeDossier(p.slice('/api/projects/'.length));
     if (p === '/api/components' && method === 'GET') return routeComponents(query);
+    if (p === '/api/components/update' && method === 'POST') return routeUpdatePart(body || {});
     if (p.startsWith('/api/components/') && method === 'GET') return routeComponentDetail(p.slice('/api/components/'.length));
     if (p === '/api/project-components' && method === 'POST') return routeSaveProjectComponent(body || {});
     if (p.startsWith('/api/project-components/delete/') && method === 'POST') return routeDeleteProjectComponent(p.slice('/api/project-components/delete/'.length));
+    if (p === '/api/media' && method === 'GET') return routeMediaList();
     if (p === '/api/media/upload' && method === 'POST') return routeUpload(body || {});
     if (p.startsWith('/api/media/update/') && method === 'POST') return routeUpdateMediaPage(p.slice('/api/media/update/'.length), body || {});
     if (p === '/api/components/datasheet-page' && method === 'POST') return routeSetDatasheetPage(body || {});
