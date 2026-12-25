@@ -1081,13 +1081,18 @@ async function handleNewProjectSubmit(e) {
   const city = document.getElementById('newCityInput').value.trim();
   const remarks = document.getElementById('newProjRemarksInput').value.trim();
 
+  const send = async (update) => (await fetch('/api/projects', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ saj, project_name: name, client_customer: client, city, remarks, update })
+  })).json();
+
   try {
-    const res = await fetch('/api/projects', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ saj, project_name: name, client_customer: client, city, remarks })
-    });
-    const result = await res.json();
+    let result = await send(false);
+    if (result.status === 'exists') {
+      if (!confirm(result.message + '\n\nUpdate it with what you typed? Fields you left blank stay as they are.\n\nPress Cancel to keep the existing project unchanged.')) return;
+      result = await send(true);
+    }
     if (result.status === 'ok') {
       closeModal('projectModal');
       document.getElementById('projectForm').reset();

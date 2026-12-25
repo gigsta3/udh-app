@@ -19,8 +19,16 @@ which reads and writes your existing files directly:
    Next time the app reconnects by itself (the browser may ask for one click to allow access again).
 4. Use it exactly like before. Click the folder badge at the top right to switch folders.
 
-Nothing is uploaded anywhere. Your data stays in your folder. A safety copy of the database (`data/database.backup.json`)
-is taken before the first save of each session.
+Nothing is uploaded anywhere. Your data stays in your folder. 
+
+## Backups
+- Every save is read back and checked, then copied to `data/database.backup.json` (the "last save").
+- Each time a page opens, `database.json` is compared with that last save. If it is missing, empty, damaged, much smaller or older,
+  the app shows what differs and asks what to do. It never starts with an empty database on its own.
+- Dated copies go to `data/backups/`: one on the first open of each day, one at most every 10 minutes while saving, and one before
+  any big change or restore. The 10 newest are kept, plus the last copy of each of the 30 most recent days that have one.
+- **Backups** (top right of the main page) lists all copies and how they differ, and can restore or download one.
+- Photos and PDFs in `data/media` are not part of these copies. Copy the whole `data` folder elsewhere now and then.
 
 ## Notes
 - Single user (this PC). The old LAN/"Share Link" server is gone by design.

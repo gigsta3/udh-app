@@ -50,7 +50,7 @@
       + (e.notes ? '<span class="alt-note">' + esc(e.notes) + '</span>' : '') + '</div>'
       + '<div class="alt-node-actions">'
       + (forward ? '<button type="button" class="btn btn-secondary btn-sm alt-add" data-from="' + esc(p.id) + '" title="Add an alternative for this part">+ Alt</button>' : '')
-      + '<button type="button" class="btn btn-secondary btn-sm alt-edit" data-from="' + esc(unlinkFrom) + '" data-to="' + esc(unlinkTo) + '" data-rel="' + esc(e.relation_type || '') + '" data-notes="' + esc(e.notes || '') + '" title="Edit relation / note">✎</button>'
+      + '<button type="button" class="btn btn-secondary btn-sm alt-edit" data-from="' + esc(unlinkFrom) + '" data-to="' + esc(unlinkTo) + '" data-rel="' + esc(e.relation_type || '') + '" data-notes="' + esc(e.notes || '') + '" data-source="' + esc(e.reference_source || '') + '" title="Edit relation / note">✎</button>'
       + '<button type="button" class="btn btn-secondary btn-sm alt-unlink" data-from="' + esc(unlinkFrom) + '" data-to="' + esc(unlinkTo) + '" title="Remove this link (the parts stay in the catalog)">✕</button>'
       + '</div></div>' + (kids ? '<ul class="alt-tree">' + kids + '</ul>' : '') + '</li>';
   }
@@ -92,18 +92,24 @@
     $('altPickBlock').style.display = '';
     $('altPickInput').value = ''; $('altPickResults').innerHTML = ''; $('altPicked').textContent = '';
     ['altNewName', 'altNewPart', 'altNewSap', 'altNotes', 'altSource'].forEach((i) => { $(i).value = ''; });
-    $('altRelation').value = 'Alternative';
+    setRelation('Alternative');
     $('altNewBlock').open = false;
     openModal('altLinkModal');
     setTimeout(() => $('altPickInput').focus(), 50);
   }
-  function openEdit(from, to, rel, notes) {
+  // Links made elsewhere use other wordings (e.g. "Direct Supersession"): offer the current one too, so saving never erases it
+  function setRelation(value) {
+    const list = RELATIONS.includes(value) ? RELATIONS : [value].concat(RELATIONS);
+    $('altRelation').innerHTML = list.map((r) => '<option value="' + esc(r) + '">' + esc(r) + '</option>').join('');
+    $('altRelation').value = value;
+  }
+  function openEdit(from, to, rel, notes, source) {
     S.editEdge = { from, to }; S.linkFrom = from;
     $('altModalTitle').textContent = '✎ Edit link';
     $('altPickBlock').style.display = 'none';
-    $('altNewBlock').style.display = 'none';
-    $('altRelation').value = RELATIONS.includes(rel) ? rel : (rel || 'Alternative');
+    setRelation(rel || 'Alternative');
     $('altNotes').value = notes || '';
+    $('altSource').value = source || '';
     openModal('altLinkModal');
   }
   async function pickSearch() {
@@ -121,7 +127,7 @@
     const rel = $('altRelation').value, notes = $('altNotes').value.trim(), src = $('altSource').value.trim();
     try {
       if (S.editEdge) {
-        await api('/api/substitutes/update', { original_component_id: S.editEdge.from, substitute_component_id: S.editEdge.to, relation_type: rel, notes });
+        await api('/api/substitutes/update', { original_component_id: S.editEdge.from, substitute_component_id: S.editEdge.to, relation_type: rel, notes, reference_source: src });
       } else {
         const body = { original_component_id: S.linkFrom, relation_type: rel, notes, reference_source: src };
         if (S.pickedId) body.substitute_component_id = S.pickedId;
@@ -161,7 +167,7 @@
     $('altDetail').addEventListener('click', async (e) => {
       const open = e.target.closest('.alt-open'); if (open) { e.preventDefault(); showPart(open.dataset.id); return; }
       const add = e.target.closest('.alt-add'); if (add) { openLink(add.dataset.from); return; }
-      const ed = e.target.closest('.alt-edit'); if (ed) { openEdit(ed.dataset.from, ed.dataset.to, ed.dataset.rel, ed.dataset.notes); return; }
+      const ed = e.target.closest('.alt-edit'); if (ed) { openEdit(ed.dataset.from, ed.dataset.to, ed.dataset.rel, ed.dataset.notes, ed.dataset.source); return; }
       const un = e.target.closest('.alt-unlink');
       if (un && confirm('Remove this link? The parts themselves stay in the catalog.')) {
         try { await api('/api/substitutes/unlink', { original_component_id: un.dataset.from, substitute_component_id: un.dataset.to }); toast('Link removed'); await showPart(S.selectedId); loadList(); }
@@ -169,7 +175,7 @@
       }
     });
 
-    $('altRelation').innerHTML = RELATIONS.map((r) => '<option>' + esc(r) + '</option>').join('');
+    setRelation('Alternative');
     $('altPickInput').addEventListener('input', () => { clearTimeout(S.pickTimer); S.pickTimer = setTimeout(pickSearch, 120); });
     $('altPickResults').addEventListener('click', (e) => {
       const b = e.target.closest('.alt-pick'); if (!b) return;

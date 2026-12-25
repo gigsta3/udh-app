@@ -79,7 +79,7 @@
     mediaDir: null,
     folderName: '',
     connected: false,
-    backedUp: false,
+    check: null,
     blobCache: new Map()
   };
   let readyResolve;
@@ -113,17 +113,16 @@
     return fh ? fh.getFile() : null;
   }
 
+  // An empty, missing or damaged file is never treated as "an empty database": that would let the next save wipe real data.
   async function readDb() {
-    const fh = await getFileHandle(S.dataDir, 'database.json', false);
-    if (!fh) return EMPTY_DB();
-    const text = (await (await fh.getFile()).text()).replace(/^\uFEFF/, '');
-    if (!text.trim()) return EMPTY_DB();
-    const db = JSON.parse(text);
-    ['projects', 'datasheets', 'components', 'project_components', 'substitutes', 'media'].forEach((k) => {
-      if (!Array.isArray(db[k])) db[k] = db[k] ? [db[k]] : [];
-    });
-    noteCounts(db);
-    return db;
+    const r = await global.UDHBackup.readMain(S.dataDir);
+    if (r.state !== 'good') {
+      const e = new Error('database.json is ' + r.state + '. Nothing was saved.');
+      e.udhDbProblem = true;
+      throw e;
+    }
+    noteCounts(r.db);
+    return r.db;
   }
 
   // ---- Safety check: remember the largest row counts seen this session and warn before a save that would shrink them sharply
@@ -134,8 +133,8 @@
   function shrinkProblems(db) {
     const out = [];
     WATCHED.forEach(([k, label]) => {
-      const peak = S.peak[k] || 0, now = (db[k] || []).length, drop = peak - now;
-      if (peak >= 20 && drop >= 5 && drop / peak > 0.10) out.push(label + ': ' + peak + ' \u2192 ' + now);
+      const peak = S.peak[k] || 0, now = (db[k] || []).length;
+      if (global.UDHBackup.shrunk(peak, now)) out.push(label + ': ' + peak + ' \u2192 ' + now);
     });
     return out;
   }
@@ -148,24 +147,18 @@
       if (!okGo) throw new Error('Save cancelled by the safety check (the database would have shrunk sharply). Nothing was changed.');
       WATCHED.forEach(([k]) => { S.peak[k] = (db[k] || []).length; });   // accepted: new baseline
     }
-    // One rolling safety copy per session, taken just before the first write.
-    if (!S.backedUp) {
-      S.backedUp = true;
-      try {
-        const cur = await getFileHandle(S.dataDir, 'database.json', false);
-        if (cur) {
-          const bak = await S.dataDir.getFileHandle('database.backup.json', { create: true });
-          const w = await bak.createWritable();
-          await w.write(await cur.getFile());
-          await w.close();
-        }
-      } catch (e) { console.warn('UDH: backup copy skipped', e); }
-    }
+    const B = global.UDHBackup; let backupProblem = null;
+    try { await B.beforeSave(S.dataDir, shrink.length > 0); } catch (e) { backupProblem = e; }
     db.lastUpdated = utcIso();
-    const fh = await S.dataDir.getFileHandle('database.json', { create: true });
-    const w = await fh.createWritable();
-    await w.write(JSON.stringify(db, null, 2));
-    await w.close();
+    const text = JSON.stringify(db, null, 2);
+    await B.save(S.dataDir, text);
+    try { await B.afterSave(S.dataDir, text); } catch (e) { backupProblem = e; }
+    if (backupProblem) {
+      console.warn('UDH: backup copy failed', backupProblem);
+      S.check = { warning: 'The last save worked, but its backup copy could not be written: ' + (backupProblem.message || backupProblem) };
+      if (typeof global.showToast === 'function') setTimeout(() => global.showToast('\u26a0\ufe0f Saved, but the backup copy could not be written'), 0);
+    } else S.check = { saved: true };
+    updateBadges();
   }
 
   // One writer at a time, across tabs where Web Locks exist.
@@ -182,11 +175,16 @@
   }
 
   async function adopt(handle, allowCreate) {
+    const B = global.UDHBackup;
+    const createEmpty = (dir) => B.save(dir, JSON.stringify(EMPTY_DB(), null, 2));
+    const hasDir = async (dir, name) => { try { await dir.getDirectoryHandle(name); return true; } catch (e) { return false; } };
     let dataDir = null;
     if (await hasEntry(handle, 'database.json')) {
       dataDir = handle;
     } else {
       try { dataDir = await handle.getDirectoryHandle('data'); } catch (e) { dataDir = null; }
+      // The data folder itself was picked, but its database.json is gone
+      if (!dataDir && (await hasEntry(handle, 'database.backup.json') || await hasDir(handle, 'backups'))) dataDir = handle;
     }
     if (!dataDir) {
       if (!allowCreate) throw new Error('No database found in that folder.');
@@ -197,13 +195,17 @@
       );
       if (!ok) throw new Error('cancelled');
       dataDir = await handle.getDirectoryHandle('data', { create: true });
-      const fh = await dataDir.getFileHandle('database.json', { create: true });
-      const w = await fh.createWritable();
-      await w.write(JSON.stringify(EMPTY_DB(), null, 2));
-      await w.close();
+      await createEmpty(dataDir);
     }
+    // Compare the database with the last good save before anything is shown or saved
+    const res = await withLock(() => B.check(dataDir));
+    if (res.state !== 'good') {
+      hideOverlay();
+      await B.askRecovery(dataDir, res, withLock, pickFolder, () => createEmpty(dataDir));
+      S.check = { resolved: true };
+    } else S.check = res;
     S.rootHandle = handle;
-    S.dataDir = dataDir; S.peak = {}; S.backedUp = false;   // a different folder starts with fresh safety baselines
+    S.dataDir = dataDir; S.peak = {};   // a different folder starts with fresh safety baselines
     S.mediaDir = await dataDir.getDirectoryHandle('media', { create: true });
     S.folderName = handle.name;
     S.connected = true;
@@ -289,8 +291,26 @@
     if (!document.body) document.addEventListener('DOMContentLoaded', () => document.body.append(wrap), { once: true });
   }
 
+  /** One line about the last comparison, shown in the Backups window. */
+  function backupStatus() {
+    const c = S.check || {};
+    if (c.warning) return '\u26a0\ufe0f ' + c.warning;
+    if (c.saved) return '\u2713 Your last save was checked and copied.';
+    if (c.resolved) return '\u2713 Your database was checked and is in use.';
+    if (!c.diff) return '\u2713 First backup made. From now on every load is compared with the last save.';
+    if (c.diff.same) return '\u2713 Checked on opening: your database matches the last save.';
+    return '\u2713 Checked on opening: your database is newer than the last save, and nothing big is missing.';
+  }
+
   function updateBadges() {
     const apply = () => {
+      const bk = document.getElementById('backupBtn');
+      if (bk && S.connected) {
+        const bad = !!(S.check && S.check.warning);
+        bk.textContent = bad ? '\u26a0\ufe0f Backups' : '\ud83d\udee1\ufe0f Backups \u2713';
+        bk.title = backupStatus() + ' Click to see or restore backups.';
+        bk.onclick = () => global.UDHBackup.openPanel(S.dataDir, withLock, backupStatus);
+      }
       const t = document.getElementById('lanUrlText');
       if (t && S.connected) t.textContent = '📁 ' + S.folderName;
       const badge = document.getElementById('lanStatusBadge');
@@ -730,13 +750,14 @@
     return withLock(async () => {
       const db = await readDb();
       const cleanSaj = cleanSajKey(p.saj);
+      if (!cleanSaj) return badRequest('Enter an SAJ number.');
       const pName = truthy(p.project_name) ? p.project_name : 'Project ' + cleanSaj;
       const found = db.projects.find((x) => ci(x.saj, cleanSaj));
-      if (found) {
-        found.project_name = pName;
-        found.client_customer = p.client_customer === undefined ? null : p.client_customer;
-        found.city = p.city === undefined ? null : p.city;
-        found.remarks = p.remarks === undefined ? null : p.remarks;
+      if (found && !p.update) {
+        return { status: 409, json: { status: 'exists', saj: found.saj, project_name: found.project_name, message: 'SAJ ' + found.saj + ' already exists: ' + (found.project_name || '(no name)') + '.' } };
+      }
+      if (found) {                                     // only what was filled in changes; blanks never erase anything
+        ['project_name', 'client_customer', 'city', 'remarks'].forEach((k) => { if (truthy(p[k])) found[k] = p[k]; });
       } else {
         db.projects.push({
           saj: cleanSaj, project_name: pName, client_customer: p.client_customer === undefined ? null : p.client_customer,
@@ -848,7 +869,10 @@
       const pg = parsePage(p.open_page);
       if (pg) entry.open_page = pg;
       db.media.push(entry);
-      await writeDb(db);
+      try { await writeDb(db); } catch (e) {
+        try { await S.mediaDir.removeEntry(safeName); } catch (x) { /* leave it */ }
+        throw e;
+      }
       return ok({ status: 'ok', message: 'Uploaded', media_id: entry.id, file_path: entry.file_path, file_name: entry.file_name, file_size: entry.file_size });
     });
   }
@@ -1148,6 +1172,19 @@
     return notFound('Unknown API route');
   }
 
+  // The database file went missing or bad while the page was open: ask what to do, once.
+  let recovering = false;
+  async function recoverNow() {
+    if (recovering) return;
+    recovering = true;
+    try {
+      const res = await withLock(() => global.UDHBackup.check(S.dataDir));
+      if (res.state !== 'good') await global.UDHBackup.askRecovery(S.dataDir, res, withLock, async () => { await pickFolder(); global.location.reload(); }, () => global.UDHBackup.save(S.dataDir, JSON.stringify(EMPTY_DB(), null, 2)));
+      // A half-filled Add Part form must survive; the other pages just reload their data.
+      if (!/add_part/.test(global.location.pathname)) global.location.reload();
+    } finally { recovering = false; }
+  }
+
   // ---------------------------------------------------------- fetch override
   if (NATIVE_FETCH) {
     global.fetch = async function (input, init) {
@@ -1166,6 +1203,7 @@
         } catch (e) {
           console.error('UDH backend error', e);
           result = { status: 500, json: { status: 'error', message: String((e && e.message) || e) } };
+          if (e && e.udhDbProblem) recoverNow();
         }
         return new Response(JSON.stringify(result.json), { status: result.status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
       }

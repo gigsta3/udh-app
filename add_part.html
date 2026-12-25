@@ -20,10 +20,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,300;0,400;0,500;0,700;1,400&family=Roboto+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  <script src="static/smart_search.js?v=1"></script>
-  <script src="static/udh_backend.js"></script>
-  <script src="static/ui_tweaks.js" defer></script>
-  <link rel="stylesheet" href="static/style.css?v=16">
+  <script src="static/smart_search.js?v=21"></script>
+  <script src="static/udh_backup.js?v=21"></script>
+  <script src="static/udh_backend.js?v=21"></script>
+  <script src="static/ui_tweaks.js?v=21" defer></script>
+  <link rel="stylesheet" href="static/style.css?v=21">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚙️</text></svg>">
   <style>
     /* Dedicated Page Styling for Add Part */
@@ -1626,6 +1627,8 @@
         }
 
         const componentId = result.component_id;
+        const failedPhotos = [];
+        const photosTotal = pageState.stagedMedia.length;
 
         // Upload any staged media
         if (componentId && pageState.stagedMedia.length > 0) {
@@ -1634,7 +1637,7 @@
 
           for (const m of pageState.stagedMedia) {
             try {
-              await fetch('/api/media/upload', {
+              const up = await fetch('/api/media/upload', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -1646,8 +1649,11 @@
                   caption: m.caption || materialName
                 })
               });
+              const upResult = await up.json();
+              if (upResult.status !== 'ok') throw new Error(upResult.message || 'not saved');
             } catch (uploadErr) {
               console.error('Failed to upload image', uploadErr);
+              failedPhotos.push(`${m.file_name}: ${uploadErr.message}`);
             }
           }
         }
@@ -1657,7 +1663,10 @@
 
         saveBtn.disabled = false;
         saveBtn.textContent = origText;
-        document.getElementById('bottomStatusLabel').textContent = `Saved successfully!`;
+        document.getElementById('bottomStatusLabel').textContent = failedPhotos.length ? `Part saved, but ${failedPhotos.length} photo(s) were not` : `Saved successfully!`;
+        if (failedPhotos.length) {
+          alert(`The part was saved, but ${failedPhotos.length} of ${photosTotal} photo(s) could NOT be saved:\n\n${failedPhotos.join('\n')}\n\nPlease attach them again from the dossier (Ctrl+V on the main page).`);
+        }
 
         if (addAnotherAfter) {
           showNotificationToast(`Part "${materialName}" added to SAJ ${saj}!`);
@@ -1670,7 +1679,7 @@
             oemPart,
             sapNumber,
             unit,
-            photosCount: pageState.stagedMedia.length
+            photosCount: failedPhotos.length ? `${photosTotal - failedPhotos.length} of ${photosTotal}` : photosTotal
           });
         }
 
