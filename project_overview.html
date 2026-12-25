@@ -20,12 +20,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,300;0,400;0,500;0,700;1,400&family=Roboto+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  <script src="static/smart_search.js?v=26"></script>
-  <script src="static/udh_backup.js?v=26"></script>
-  <script src="static/udh_backend.js?v=26"></script>
-  <script src="static/ui_extras.js?v=26"></script>
-  <script src="static/ui_tweaks.js?v=26" defer></script>
-  <link rel="stylesheet" href="static/style.css?v=26">
+  <script src="static/smart_search.js?v=27"></script>
+  <script src="static/udh_backup.js?v=27"></script>
+  <script src="static/udh_backend.js?v=27"></script>
+  <script src="static/ui_extras.js?v=27"></script>
+  <script src="static/ui_tweaks.js?v=27" defer></script>
+  <link rel="stylesheet" href="static/style.css?v=27">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📑</text></svg>">
   <style>
     /* Dedicated Styling for Project Overview (Optimized for Win+Left Snapping) */
@@ -1323,7 +1323,8 @@
         console.warn('BroadcastChannel sync unavailable:', e);
       }
 
-      document.addEventListener('udh:part-edited', () => {
+      document.addEventListener('udh:part-edited', (e) => {
+        if (e.detail.datasheet && document.getElementById('compDetailModalBackdrop').classList.contains('show')) openCompDetail(e.detail.component_id, state.selectedRowId);
         broadcastChange('project_updated', state.currentSaj);
         loadProjectDossier(state.currentSaj);
       });
@@ -2019,13 +2020,14 @@
             <span>${escapeHtml(c.specifications || '-')}</span>
           </div>
 
-          ${(c.datasheet_path || (c.project_pdfs || []).length) ? `<div style="margin-top:12px; border-top:1px solid var(--border); padding-top:10px;">
+          <div style="margin-top:12px; border-top:1px solid var(--border); padding-top:10px;">
             <h4 style="font-size:13px; font-weight:800; color:var(--text-main);">See this part in the PDFs</h4>
             <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;">
               ${c.datasheet_path ? `<a class="datasheet-pill-link" href="${escapeHtml(udhDatasheetHref(c.datasheet_path, c.id))}" target="_blank" rel="noopener">📄 Datasheet ${escapeHtml(c.datasheet_code || '')}</a>` : ''}
+              <button type="button" class="btn btn-secondary btn-sm" onclick="openChangeDatasheet(${c.id})">${c.datasheet_path ? '🔁 Change datasheet' : '➕ Add datasheet'}</button>
               ${udhProjectPdfLinks(c)}
             </div>
-          </div>` : ''}
+          </div>
 
           <div style="margin-top:12px; border-top:1px solid var(--border); padding-top:10px;">
             <h4 style="font-size:13px; font-weight:800; color:var(--text-main);">Substitute Options &amp; Lineage</h4>
@@ -2256,6 +2258,7 @@
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
     })();
   </script>
-  <script src="static/edit_part.js?v=26"></script>
+  <script src="static/edit_part.js?v=27"></script>
+  <script src="static/change_datasheet.js?v=27"></script>
 </body>
 </html>

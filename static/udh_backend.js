@@ -1006,6 +1006,95 @@
   }
 
   // Set or clear the optional datasheet page of a part (opens the linked datasheet PDF at that page)
+  // ---------- Change which datasheet PDF a part (or a whole drawing number) is linked to ----------
+  const DS_DIR = 'media/datasheets';
+  const drawingKey = (v) => global.UDHSearch.norm(v);
+  const drawingStem = (v) => drawingKey(v).replace(/^[A-Z]{1,2}(?=\d{3}[A-Z]\d{3})/, '');          // YA118A708 -> 118A708
+  const sameDrawing = (db, part) => {
+    const k = drawingKey(part.assembly_dwg);
+    return k ? db.components.filter((c) => drawingKey(c.assembly_dwg) === k) : [part];
+  };
+  async function fileExists(rel) {
+    const loc = await resolveParent(rel, false);
+    if (!loc) return false;
+    try { await loc.dir.getFileHandle(loc.name); return true; } catch (e) { return false; }
+  }
+  /** The part, the PDFs it could be linked to (only files that are really in the folder), and what its drawing's parts use now. */
+  async function routeDatasheetChoices(q) {
+    const db = await readDb();
+    const part = findComponent(db, q.get('part'));
+    if (!part) return notFound('This part is no longer in the database.');
+    const now = safeStr(part, 'datasheet_path'); const paths = new Set();
+    const loc = await resolveParent(DS_DIR + '/x', false);
+    if (loc) for await (const [name, h] of loc.dir.entries()) if (h.kind === 'file' && /\.pdf$/i.test(name)) paths.add(DS_DIR + '/' + name);
+    if (now && !paths.has(now) && await fileExists(now)) paths.add(now);
+    const known = new Map(db.datasheets.map((d) => [str(d.file_path), d]));
+    const arr = (v) => (Array.isArray(v) ? v : v ? [v] : []).map(str);
+    const stem = drawingStem(part.assembly_dwg);
+    const covers = (d) => !!stem && (arr(d.dwg_stems).some((x) => drawingKey(x) === stem) || arr(d.assembly_dwgs).some((x) => drawingStem(x) === stem));
+    const files = Array.from(paths).map((p) => {
+      const d = known.get(p) || {}; const drawings = arr(d.assembly_dwgs);
+      return {
+        file_path: p, doc_code: safeStr(d, 'doc_code') || p.split('/').pop().replace(/\.pdf$/i, ''), title: safeStr(d, 'title'), drawings, current: p === now,
+        lists_drawing: covers(d)
+      };
+    }).sort((a, b) => b.current - a.current || b.lists_drawing - a.lists_drawing || a.doc_code.localeCompare(b.doc_code, undefined, { numeric: true }));
+    const group = sameDrawing(db, part);
+    return ok({
+      part: { component_id: part.id, material_name: safeStr(part, 'material_name'), oem_part_number: safeStr(part, 'oem_part_number'), assembly_dwg: safeStr(part, 'assembly_dwg'), datasheet_code: safeStr(part, 'datasheet_code'), datasheet_path: now },
+      files, not_in_folder: db.datasheets.filter((d) => covers(d) && !paths.has(str(d.file_path))).map((d) => safeStr(d, 'file_name') || safeStr(d, 'doc_code')),
+      drawing_paths: group.map((c) => safeStr(c, 'datasheet_path')), has_page: group.some((c) => parsePage(c.datasheet_page))
+    });
+  }
+  /** Puts an uploaded PDF in media/datasheets. Never overwrites: the same file is reused, a different one with the same name gets "_2". */
+  async function storeDatasheet(up) {
+    const { bytes } = dataUrlToBytes(str(up.dataUrl));
+    if (!new TextDecoder('latin1').decode(bytes.slice(0, 1024)).includes('%PDF')) throw new Error('This file is not a PDF.');
+    const base = str(up.file_name).split(/[\\/]/).pop().replace(/\.pdf$/i, '').replace(/[^\p{L}\p{N}_\-.()]+/gu, '_').replace(/^[._]+/, '') || 'datasheet';
+    const { dir } = await resolveParent(DS_DIR + '/x', true);
+    for (let i = 1; ; i++) {
+      const name = base + (i > 1 ? '_' + i : '') + '.pdf'; let old = null;
+      try { old = await (await dir.getFileHandle(name)).getFile(); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+      if (old) {
+        const b = old.size === bytes.length ? new Uint8Array(await old.arrayBuffer()) : null;
+        if (b && b.every((v, k) => v === bytes[k])) return { path: DS_DIR + '/' + name, name, size: bytes.length, undo: async () => {} };
+        continue;
+      }
+      const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
+      await w.write(bytes); await w.close();
+      return { path: DS_DIR + '/' + name, name, size: bytes.length, undo: async () => { try { await dir.removeEntry(name); } catch (e) { /* leave it */ } } };
+    }
+  }
+  /** {component_id, scope: 'part'|'drawing', file_path: path or '' to remove, upload?: {file_name, dataUrl}} */
+  async function routeChangeDatasheet(p) {
+    return withLock(async () => {
+      const db = await readDb();
+      const part = findComponent(db, p.component_id);
+      if (!part) return notFound('This part is no longer in the database.');
+      let path = trim(p.file_path), added = null;
+      if (p.upload) {
+        try { added = await storeDatasheet(p.upload); } catch (e) { return badRequest(e.message || 'The PDF could not be stored.'); }
+        path = added.path;
+      } else if (path && (!/^media\//.test(path) || !/\.pdf$/i.test(path) || path.includes('..') || !(await fileExists(path)))) return notFound('That PDF is not in your data folder.');
+      let sheet = path ? db.datasheets.find((d) => str(d.file_path) === path) : null;
+      if (path && !sheet) {
+        const name = path.split('/').pop();
+        sheet = { doc_code: name.replace(/\.pdf$/i, ''), file_name: name, file_path: path, file_size: added ? added.size : null, factory: '', series_key: '', item_nos: [], title: '', revision: '', assembly_dwgs: [], dwg_stems: [], model_types: [] };
+        db.datasheets.push(sheet);
+      }
+      const list = (p.scope === 'drawing' ? sameDrawing(db, part) : [part]).filter((c) => safeStr(c, 'datasheet_path') !== path);
+      list.forEach((c) => {
+        c.datasheet_path = path; c.datasheet_code = path ? safeStr(sheet, 'doc_code') : '';
+        delete c.datasheet_page;                         // a page number of the old PDF means nothing in the new one
+      });
+      if (list.length) {
+        try { await writeDb(db); } catch (e) { if (added) await added.undo(); throw e; }
+      }
+      const n = list.length + (list.length === 1 ? ' part' : ' parts');
+      return ok({ status: 'ok', changed: list.length, datasheet_path: path, message: path ? n + ' now linked to ' + safeStr(sheet, 'doc_code') : 'Datasheet removed from ' + n });
+    });
+  }
+
   async function routeSetDatasheetPage(p) {
     return withLock(async () => {
       const db = await readDb();
@@ -1288,6 +1377,8 @@
     if (p.startsWith('/api/media/delete/') && method === 'POST') return routeDeleteMedia(p.slice('/api/media/delete/'.length));
     if (p === '/api/datasheets' && method === 'GET') return routeDatasheets(query);
     if (p === '/api/projects/units/delete' && method === 'POST') return routeDeleteUnit(body || {});
+    if (p === '/api/parts/datasheet' && method === 'GET') return routeDatasheetChoices(query);
+    if (p === '/api/parts/datasheet' && method === 'POST') return routeChangeDatasheet(body || {});
     if (p === '/api/parts/check' && method === 'GET') return routeCheckPart(query);
     if (p === '/api/parts/duplicates' && method === 'GET') return routeDuplicateGroups();
     if (p.startsWith('/api/lineage/') && method === 'GET') return routeLineage(p.slice('/api/lineage/'.length));

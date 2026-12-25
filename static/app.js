@@ -357,7 +357,9 @@ function setupCrossTabSync() {
   }
 
   // A part was edited on this page: refresh what is on screen and tell the other tabs
-  document.addEventListener('udh:part-edited', () => {
+  document.addEventListener('udh:part-edited', (e) => {
+    // the datasheet popup opens over the details: show the new link there too
+    if (e.detail.datasheet && document.getElementById('componentDetailsModal').classList.contains('show')) showComponentDetails(e.detail.component_id);
     if (appState.currentSaj) selectProject(appState.currentSaj);
     if (appState.activeTab === 'tab-global-catalog') loadGlobalCatalog();
     loadServerStatus();
@@ -931,10 +933,16 @@ async function showComponentDetails(compId) {
               <label style="font-size:12px;color:var(--text-muted);">Open at page (optional):</label>
               <input type="number" id="datasheetPageInput" min="1" step="1" value="${parseInt(comp.datasheet_page, 10) > 0 ? parseInt(comp.datasheet_page, 10) : ''}" placeholder="e.g. 12" style="width:90px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg-page);color:var(--text-main);">
               <button class="btn btn-secondary btn-sm" onclick="saveDatasheetPage(${comp.id})">Save page</button>
+              <button class="btn btn-secondary btn-sm" title="Link another PDF, or remove this one" onclick="openChangeDatasheet(${comp.id})">🔁 Change datasheet</button>
             </div>
             <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Leave empty and the viewer finds the part by itself.</div>
           </div>
-        ` : ''}
+        ` : `
+          <div>
+            <h4 style="font-size:12px;font-weight:700;color:var(--text-muted);text-transform:uppercase;">📄 Linked Datasheet</h4>
+            <div style="margin-top:6px;font-size:13px;color:var(--text-muted);">None yet. <button class="btn btn-secondary btn-sm" onclick="openChangeDatasheet(${comp.id})">➕ Add datasheet</button></div>
+          </div>
+        `}
 
         ${(comp.project_pdfs || []).length ? `
           <div>

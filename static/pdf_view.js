@@ -287,6 +287,7 @@
   function showPartName() {
     const p = V.ctx.part;
     $('pvPartBtn').innerHTML = (p ? partLabel(p) : 'Choose a part to highlight') + ' \u25be';
+    $('pvWrong').hidden = !p || !!V.ctx.doc_id;
     $('pvCopy').hidden = !(p && p.oem_part_number); if (p) $('pvCopy').dataset.copy = p.oem_part_number || '';
     $('pvMark').textContent = V.ctx.mark ? '\ud83d\udd8d Change my highlight' : '\ud83d\udd8d Highlight by hand';
     document.title = (p ? (p.oem_part_number || p.material_name) + ' \u2014 ' : '') + V.ctx.title;
@@ -377,6 +378,11 @@
   $('pvPickInput').addEventListener('input', pickList);
   $('pvPickList').addEventListener('click', (e) => { const b = e.target.closest('.pv-pick'); if (b) choose(b.dataset.id); });
   document.addEventListener('mousedown', (e) => { if (!e.target.closest('.pv-part')) openPicker(false); });
+  $('pvWrong').addEventListener('click', () => V.ctx && V.ctx.part && window.openChangeDatasheet(V.ctx.part.component_id));
+  document.addEventListener('udh:part-edited', (e) => {
+    if (e.detail.removed) { say('The link was removed. This part has no datasheet now, so you can close this tab.', 'ok'); $('pvWrong').hidden = true; return; }
+    setTimeout(() => { history.replaceState(null, '', '#part=' + encodeURIComponent(e.detail.component_id)); location.reload(); }, 700);          // open the new PDF at this part
+  });
   $('pvPrev').addEventListener('click', () => step(-1));
   $('pvNext').addEventListener('click', () => step(1));
   let timer = null;
@@ -419,6 +425,7 @@
     if ((e.ctrlKey || e.metaKey) && !e.altKey && V.zoom && ['+', '=', '-', '0'].includes(e.key)) {
       e.preventDefault(); zoomTo(e.key === '0' ? normalZoom() : e.key === '-' ? V.zoom / 1.2 : V.zoom * 1.2);
     }
+    if (document.querySelector('.modal-backdrop.show')) return;            // a popup is open: leave the keys to it
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); $('pvFind').focus(); $('pvFind').select(); }
     if (e.key === 'Escape') { openPicker(false); if (V.marking) setMarking(false); }
   });
