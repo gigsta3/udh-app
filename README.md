@@ -48,6 +48,7 @@ Nothing is uploaded anywhere. Your data stays in your folder.
   so one PDF can serve many parts. Use this for scanned PDFs, which have no text to search.
 - As-Built PDFs: choose a part at the top, or start from *Details* > *Find this part in the As-Built PDFs*.
 - Highlights are drawn on screen only. The PDF files are never changed. *Browser viewer* opens the same page in Edge's own viewer.
+- Ctrl + mouse wheel zooms the document only. Text can be selected; copying it follows the PDF's own protection settings.
 - Uses PDF.js (Mozilla, Apache-2.0), stored in `static/pdfjs/`. Nothing is loaded from other sites.
 
 ## Other features

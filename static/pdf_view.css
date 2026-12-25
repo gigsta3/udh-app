@@ -38,5 +38,16 @@ body.theme-dark .pv-status[data-kind="bad"] { background: #431a1a; color: #fecac
 .pv-frame { position: absolute; pointer-events: none; box-sizing: border-box; border: 2px solid transparent; border-radius: 3px; }
 .pv-frame.current { border-color: #e65100; box-shadow: 0 0 0 3px rgba(255, 152, 0, .35); }
 .pv-frame.near.current { border-style: dashed; }
+/* selectable text over the page (rules from PDF.js pdf_viewer.css) */
+.pv-scroll { --scale-round-x: 1px; --scale-round-y: 1px; }
+.textLayer { color-scheme: only light; position: absolute; inset: 0; overflow: clip; text-align: initial; line-height: 1; letter-spacing: normal; word-spacing: normal; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 0;
+  --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+.textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; }
+.textLayer > :not(.endOfContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.textLayer ::selection { background: rgba(0, 90, 255, .3); color: transparent; }
+.textLayer br::selection { background: transparent; }
+.textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; }
+.textLayer.selecting .endOfContent { top: 0; }
+.pv-marking .textLayer { pointer-events: none; }
 .pv-marking .pv-sheet { cursor: crosshair; touch-action: none; user-select: none; }
 .pv-draw { position: absolute; border: 2px dashed #e65100; background: rgba(255, 193, 7, .3); pointer-events: none; box-sizing: border-box; }

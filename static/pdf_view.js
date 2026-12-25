@@ -8,7 +8,7 @@
  * Where the highlight comes from, in this order:
  *   1. the user's own highlight (saved per part AND per PDF in database.json, so one PDF can serve many parts)
  *   2. the part number in the PDF's text; datasheets often list a shorter form, see keysFor()
- * Pages are shown as pictures only: text cannot be copied, as the files' own protection asks.
+ * Text can be selected as in any PDF viewer. Copying it follows the file's own protection settings (V.canCopy).
  */
 (function () {
   'use strict';
@@ -17,7 +17,7 @@
   const norm = (s) => window.UDHSearch.norm(s);
   const LIB = new URL('static/pdfjs/', document.baseURI).href;
   const V = {
-    ctx: null, pdf: null, sheets: [], zoom: null, run: 0, matches: [], at: -1, level: null, hasText: false,
+    ctx: null, pdf: null, lib: null, canCopy: false, sheets: [], zoom: null, run: 0, matches: [], at: -1, level: null, hasText: false,
     current: 1, marking: false, ask: ''                  // ask: text typed in the find box
   };
 
@@ -147,6 +147,7 @@
   // -------------------------------------------------------------------- showing pages
   const fitWidth = () => { const s = $('pvScroll'); return Math.max(0.2, (s.clientWidth - 28) / Math.max(...V.sheets.map((x) => x.w))); };
   function layout() {
+    $('pvScroll').style.setProperty('--total-scale-factor', V.zoom);          // the text layers follow the zoom by themselves
     V.sheets.forEach((s) => { s.div.style.width = Math.round(s.w * V.zoom) + 'px'; s.div.style.height = Math.round(s.h * V.zoom) + 'px'; });
   }
   async function draw(sheet) {
@@ -162,14 +163,32 @@
       if (sheet.drawn !== k) return;
       const old = sheet.div.querySelector('canvas'); if (old) old.remove();
       sheet.div.prepend(c);
+      addText(sheet, page);
     } catch (e) { if (!e || e.name !== 'RenderingCancelledException') { sheet.drawn = 0; console.warn('PDF page ' + sheet.num, e); } }
   }
-  function zoomTo(z) {
-    const s = $('pvScroll'); const mid = (s.scrollTop + s.clientHeight / 2) / s.scrollHeight;
-    V.zoom = Math.max(0.3, Math.min(5, z)); layout();
-    s.scrollTop = mid * s.scrollHeight - s.clientHeight / 2; s.scrollLeft = (s.scrollWidth - s.clientWidth) / 2;
-    V.sheets.forEach((x) => { if (x.near) draw(x); });
+  /** Invisible, selectable text exactly over the picture of the page. */
+  async function addText(sheet, page) {
+    if (sheet.words) return;
+    const div = sheet.words = document.createElement('div'); div.className = 'textLayer';
+    try {
+      await new V.lib.TextLayer({ textContentSource: page.streamTextContent(), container: div, viewport: page.getViewport({ scale: 1 }) }).render();
+    } catch (e) { sheet.words = null; return; }
+    if (sheet.words !== div || !sheet.near) return;
+    const end = document.createElement('div'); end.className = 'endOfContent'; div.append(end);      // keeps a selection from jumping in empty areas
+    div.addEventListener('mousedown', () => div.classList.add('selecting'));
+    const c = sheet.div.querySelector('canvas'); if (c) c.after(div); else sheet.div.prepend(div);
   }
+  /** Zoom and keep the spot at (px, py) of the viewing area where it is. Default: the middle. */
+  let sharpen = null;
+  function zoomTo(z, px, py) {
+    const s = $('pvScroll'); const x = px === undefined ? s.clientWidth / 2 : px, y = py === undefined ? s.clientHeight / 2 : py;
+    const at = s.scrollTop + y; let sheet = V.sheets[0]; V.sheets.forEach((q) => { if (q.div.offsetTop <= at) sheet = q; });
+    const fx = (s.scrollLeft + x - sheet.div.offsetLeft) / sheet.div.offsetWidth, fy = (at - sheet.div.offsetTop) / sheet.div.offsetHeight;
+    V.zoom = Math.max(0.3, Math.min(5, z)); layout();
+    s.scrollTop = sheet.div.offsetTop + fy * sheet.div.offsetHeight - y; s.scrollLeft = sheet.div.offsetLeft + fx * sheet.div.offsetWidth - x;
+    clearTimeout(sharpen); sharpen = setTimeout(() => V.sheets.forEach((q) => { if (q.near) draw(q); }), 120);      // stretch now, redraw sharp when the wheel rests
+  }
+  const normalZoom = () => Math.min(fitWidth(), 1.6);
   function goPage(n) { const s = V.sheets[n - 1]; if (s) $('pvScroll').scrollTop = s.div.offsetTop - 8; }
   function notePage() {
     const y = $('pvScroll').scrollTop + $('pvScroll').clientHeight / 3; let n = 1;
@@ -265,6 +284,7 @@
   function showPartName() {
     const p = V.ctx.part;
     $('pvPartBtn').innerHTML = (p ? partLabel(p) : 'Choose a part to highlight') + ' \u25be';
+    $('pvCopy').hidden = !(p && p.oem_part_number); if (p) $('pvCopy').dataset.copy = p.oem_part_number || '';
     $('pvMark').textContent = V.ctx.mark ? '\ud83d\udd8d Change my highlight' : '\ud83d\udd8d Highlight by hand';
     document.title = (p ? (p.oem_part_number || p.material_name) + ' \u2014 ' : '') + V.ctx.title;
   }
@@ -320,8 +340,10 @@
       $('pvFile').textContent = V.ctx.title; $('pvFile').title = V.ctx.title; notePageLink(1); showPartName();
       const data = await (await fetch(await window.UDH.blobUrlFor(V.ctx.file))).arrayBuffer();
       const lib = await import(LIB + 'pdf.min.mjs');
-      lib.GlobalWorkerOptions.workerSrc = LIB + 'pdf.worker.min.mjs';
+      V.lib = lib; lib.GlobalWorkerOptions.workerSrc = LIB + 'pdf.worker.min.mjs';
       V.pdf = await lib.getDocument({ data, cMapUrl: LIB + 'cmaps/', cMapPacked: true, standardFontDataUrl: LIB + 'standard_fonts/', wasmUrl: LIB + 'wasm/', useWasm: false }).promise;
+      const allowed = await V.pdf.getPermissions();                              // null: the file has no restrictions
+      V.canCopy = !allowed || Array.from(allowed).includes(lib.PermissionFlag.COPY);
     } catch (e) {
       console.error(e);
       return say('This PDF could not be opened here: ' + (e.message || e) + (V.ctx ? '. Try \u201cBrowser viewer\u201d.' : ''), 'bad');
@@ -329,7 +351,7 @@
     $('pvPages').textContent = 'of ' + V.pdf.numPages; $('pvPage').max = V.pdf.numPages; $('pvPage').value = 1;
     const seen = new IntersectionObserver((es) => es.forEach((e) => {
       const s = V.sheets[Number(e.target.dataset.page) - 1]; s.near = e.isIntersecting;
-      if (s.near) draw(s); else { if (s.task) s.task.cancel(); s.drawn = 0; const c = s.div.querySelector('canvas'); if (c) c.remove(); }
+      if (s.near) draw(s); else { if (s.task) s.task.cancel(); s.drawn = 0; s.words = null; s.div.querySelectorAll('canvas,.textLayer').forEach((n) => n.remove()); }
     }), { root: $('pvScroll'), rootMargin: '1200px' });
     for (let n = 1; n <= V.pdf.numPages; n++) {
       const vp = (await V.pdf.getPage(n)).getViewport({ scale: 1 });
@@ -341,7 +363,7 @@
       div.addEventListener('pointercancel', () => { if (drag) { drag.el.remove(); drag = null; } });
       V.sheets.push(sheet);
     }
-    V.zoom = Math.min(fitWidth(), 1.6); layout();
+    V.zoom = normalZoom(); layout();
     $('pvScroll').append(...V.sheets.map((s) => s.div)); V.sheets.forEach((s) => seen.observe(s.div));
     if (V.ctx.page) goPage(V.ctx.page);
     notePage(); search();
@@ -373,7 +395,26 @@
   $('pvOut').addEventListener('click', () => V.zoom && zoomTo(V.zoom / 1.2));
   $('pvFit').addEventListener('click', () => V.sheets.length && zoomTo(fitWidth()));
   $('pvScroll').addEventListener('scroll', () => { if (V.sheets.length) notePage(); }, { passive: true });
+  // Ctrl + mouse wheel (or a pinch on the touchpad) zooms the document, never the whole web page
+  window.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault(); if (!V.sheets.length || !V.zoom) return;
+    const r = $('pvScroll').getBoundingClientRect(); const lines = e.deltaMode === 1 ? 33 : 1;
+    const d = Math.max(-150, Math.min(150, e.deltaY * lines)); const over = e.clientY >= r.top;
+    zoomTo(V.zoom * Math.exp(-d * 0.0014), over ? e.clientX - r.left : undefined, over ? e.clientY - r.top : undefined);
+  }, { passive: false });
+  // Selecting is always possible; copying only when the PDF allows it
+  document.addEventListener('copy', (e) => {
+    const sel = document.getSelection(); if (V.canCopy || !sel.rangeCount) return;
+    if (/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName) || ![...document.querySelectorAll('.textLayer')].some((t) => sel.containsNode(t, true))) return;
+    e.preventDefault(); window.udhToast('This PDF is protected against copying. Use \ud83d\udccb at the top to copy the part number from your database.');
+  });
+  document.addEventListener('dragstart', (e) => { if (!V.canCopy && e.target.nodeType && (e.target.parentElement || e.target).closest('.textLayer')) e.preventDefault(); });
+  document.addEventListener('pointerup', () => document.querySelectorAll('.textLayer.selecting').forEach((t) => t.classList.remove('selecting')));
   document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && V.zoom && ['+', '=', '-', '0'].includes(e.key)) {
+      e.preventDefault(); zoomTo(e.key === '0' ? normalZoom() : e.key === '-' ? V.zoom / 1.2 : V.zoom * 1.2);
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); $('pvFind').focus(); $('pvFind').select(); }
     if (e.key === 'Escape') { openPicker(false); if (V.marking) setMarking(false); }
   });
