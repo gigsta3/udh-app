@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PDF — Ultimate Database Hunter</title>
+  <script src="static/smart_search.js?v=23"></script>
+  <script src="static/udh_backup.js?v=23"></script>
+  <script src="static/udh_backend.js?v=23"></script>
+  <link rel="stylesheet" href="static/style.css?v=23">
+  <link rel="stylesheet" href="static/pdf_view.css?v=23">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📄</text></svg>">
+</head>
+<body class="pv-body">
+  <script>
+    (function () {
+      try { var t = localStorage.getItem('udh_theme') === 'theme-dark' ? 'theme-dark' : 'theme-light'; document.body.classList.add(t); document.documentElement.classList.add(t); } catch (e) {}
+    })();
+  </script>
+  <header class="pv-bar">
+    <div class="pv-part">
+      <button type="button" class="pv-part-btn" id="pvPartBtn" title="Choose which part to highlight in this PDF">Choose a part to highlight ▾</button>
+      <span class="pv-file" id="pvFile"></span>
+      <div class="pv-picker" id="pvPicker" hidden>
+        <input type="text" id="pvPickInput" placeholder="Part #, name or SAP#…" autocomplete="off">
+        <div id="pvPickList" class="pv-pick-list"></div>
+      </div>
+    </div>
+    <div class="pv-tools">
+      <div class="pv-group">
+        <button type="button" class="btn btn-secondary btn-sm" id="pvPrev" title="Previous match">▲</button>
+        <span id="pvCount" class="pv-count">–</span>
+        <button type="button" class="btn btn-secondary btn-sm" id="pvNext" title="Next match">▼</button>
+      </div>
+      <div class="pv-group">
+        <input type="text" id="pvFind" class="pv-input" placeholder="Find in this PDF…" title="Find any number or word in this PDF (Ctrl+F). Dashes and spaces are ignored." autocomplete="off">
+      </div>
+      <div class="pv-group">
+        <button type="button" class="btn btn-secondary btn-sm" id="pvMark" title="Mark the part yourself. The PDF file is not changed.">🖍 Highlight by hand</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="pvUnmark" title="Remove your own highlight for this part" hidden>Remove my highlight</button>
+      </div>
+      <div class="pv-group">
+        <input type="number" min="1" id="pvPage" class="pv-input pv-page" title="Go to page"> <span id="pvPages" class="pv-count">of –</span>
+      </div>
+      <div class="pv-group">
+        <button type="button" class="btn btn-secondary btn-sm" id="pvOut" title="Zoom out">−</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="pvFit" title="Fit to the width of the window">Fit</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="pvIn" title="Zoom in">+</button>
+      </div>
+      <a class="btn btn-secondary btn-sm" id="pvNative" target="_blank" rel="noopener" title="Open the same page in the browser's own PDF viewer (print, draw)">Browser viewer ↗</a>
+    </div>
+  </header>
+  <div class="pv-status" id="pvStatus" role="status">Opening the PDF…</div>
+  <main class="pv-scroll" id="pvScroll"></main>
+  <script src="static/ui_extras.js?v=23"></script>
+  <script src="static/pdf_view.js?v=23"></script>
+</body>
+</html>

@@ -35,6 +35,15 @@
   g.udhJsArg = (v) => JSON.stringify(v === null || v === undefined ? '' : String(v))
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
 
+  /** Link to a part's datasheet: PDFs open in the app's viewer with the part highlighted, other files as they are. */
+  g.udhDatasheetHref = (path, partId) => (/\.pdf$/i.test(path) ? 'pdf_view.html#part=' + encodeURIComponent(partId) : '/' + path);
+  /** "Find this part in the project's As-Built PDFs" links for the part detail popups. */
+  g.udhProjectPdfLinks = (comp) => {
+    const e = (s) => String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    return (comp.project_pdfs || []).map((d) => '<a class="datasheet-pill-link" href="pdf_view.html#doc=' + encodeURIComponent(d.id) + '&amp;part=' + encodeURIComponent(comp.id) + '" target="_blank" rel="noopener" title="'
+      + (d.marked ? 'Opens at your highlight' : 'Open and highlight this part') + '">' + (d.marked ? '\ud83d\udd8d ' : '\ud83d\udcc4 ') + 'SAJ ' + e(d.saj) + ' \u00b7 ' + e(d.file_name) + '</a>').join(' ');
+  };
+
   g.udhToast = function (msg) {
     if (typeof g.showToast === 'function') return g.showToast(msg);
     let t = document.getElementById('udhToast');

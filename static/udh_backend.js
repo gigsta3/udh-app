@@ -657,7 +657,7 @@
     return ok({
       id: c.id, category: c.category, material_name: c.material_name, oem_part_number: c.oem_part_number,
       sap_number: c.sap_number, base_price: c.base_price, currency: c.currency, specifications: c.specifications,
-      ...compFields(c), media, substitutes: subs, usages: usagesOf(db, id)
+      ...compFields(c), media, substitutes: subs, usages: usagesOf(db, id), project_pdfs: projectPdfsOf(db, c)
     });
   }
 
@@ -913,6 +913,60 @@
       if (c) media.push({ ...m, component_id: c.id, material_name: c.material_name, oem_part_number: c.oem_part_number, sap_number: c.sap_number });
     });
     return ok({ count: media.length, media });
+  }
+
+  // ---------- PDF viewer: which file, which part, and the user's own highlights ----------
+  // Highlights live on the part: component.pdf_marks = [{file, page, x, y, w, h}], x..h as fractions of the page. PDFs are never changed.
+  const markFor = (c, file) => (c && Array.isArray(c.pdf_marks) ? c.pdf_marks : []).find((m) => m.file === file) || null;
+  async function routePdfContext(q) {
+    const db = await readDb();
+    const part = q.get('part') ? findComponent(db, q.get('part')) : null;
+    if (q.get('part') && !part) return notFound('This part is no longer in the database.');
+    let file, title, page, docId = null, fileOf = null, ids;
+    if (q.get('doc')) {
+      const m = db.media.find((x) => idEq(x.id, q.get('doc')));
+      if (!m) return notFound('This document is no longer in the database.');
+      file = m.file_path; title = m.file_name; page = parsePage(m.open_page); docId = m.id;
+      const saj = trim(m.saj || m.entity_id);
+      ids = new Set(db.project_components.filter((pc) => ci(trim(pc.saj), saj)).map((pc) => str(pc.component_id).trim()));
+    } else {
+      const owner = q.get('file_of') ? findComponent(db, q.get('file_of')) : part;      // the part whose datasheet is open
+      if (!owner || !trim(owner.datasheet_path)) return notFound('This part has no linked datasheet.');
+      file = owner.datasheet_path; title = owner.datasheet_code || file.split('/').pop(); fileOf = owner.id;
+      page = part && part.datasheet_path === file ? parsePage(part.datasheet_page) : null;
+      ids = new Set(db.components.filter((c) => c.datasheet_path === file).map((c) => str(c.id).trim()));
+    }
+    const brief = (c) => ({ component_id: c.id, material_name: c.material_name || '', oem_part_number: c.oem_part_number || '', sap_number: c.sap_number || '', marked: !!markFor(c, file) });
+    return ok({
+      file, title, page, doc_id: docId, file_of: fileOf, mark: markFor(part, file),
+      part: part ? { ...brief(part), assembly_dwg: safeStr(part, 'assembly_dwg') } : null,
+      parts: db.components.filter((c) => ids.has(str(c.id).trim())).map(brief)
+    });
+  }
+  /** Save (or, with box null, remove) the user's highlight of one part in one PDF. */
+  async function routePdfMark(p) {
+    return withLock(async () => {
+      const db = await readDb();
+      const c = findComponent(db, p.component_id);
+      if (!c) return notFound('This part is no longer in the database.');
+      if (!trim(p.file)) return badRequest('No PDF was given.');
+      const rest = (Array.isArray(c.pdf_marks) ? c.pdf_marks : []).filter((m) => m.file !== p.file);
+      if (p.box) {
+        const page = parsePage(p.page); const v = ['x', 'y', 'w', 'h'].map((k) => Number(p.box[k]));
+        if (!page || v.some((n) => !Number.isFinite(n) || n < 0 || n > 1) || !v[2] || !v[3]) return badRequest('The highlight is not valid.');
+        const [x, y, w, h] = v.map((n) => Math.round(n * 1e5) / 1e5);
+        rest.push({ file: p.file, page, x, y, w, h });
+      }
+      if (rest.length) c.pdf_marks = rest; else delete c.pdf_marks;
+      await writeDb(db);
+      return ok({ status: 'ok', message: p.box ? 'Highlight saved' : 'Highlight removed' });
+    });
+  }
+  /** As-Built PDFs of the projects a part is used in. */
+  function projectPdfsOf(db, c) {
+    const sajs = new Set(usagesOf(db, c.id).map((u) => trim(u.saj).toUpperCase()));
+    return db.media.filter((m) => /\.pdf$/i.test(str(m.file_path)) && !ci(m.entity_type, 'component') && sajs.has(trim(m.saj || m.entity_id).toUpperCase()))
+      .map((m) => ({ id: m.id, saj: m.saj || m.entity_id, file_name: m.file_name, unit_tag: m.unit_tag || '', marked: !!markFor(c, m.file_path) }));
   }
 
   async function routeDeleteMedia(idStr) {
@@ -1225,6 +1279,8 @@
     if (p.startsWith('/api/components/') && method === 'GET') return routeComponentDetail(p.slice('/api/components/'.length));
     if (p === '/api/project-components' && method === 'POST') return routeSaveProjectComponent(body || {});
     if (p.startsWith('/api/project-components/delete/') && method === 'POST') return routeDeleteProjectComponent(p.slice('/api/project-components/delete/'.length));
+    if (p === '/api/pdf' && method === 'GET') return routePdfContext(query);
+    if (p === '/api/pdf/mark' && method === 'POST') return routePdfMark(body || {});
     if (p === '/api/media' && method === 'GET') return routeMediaList();
     if (p === '/api/media/upload' && method === 'POST') return routeUpload(body || {});
     if (p.startsWith('/api/media/update/') && method === 'POST') return routeUpdateMediaPage(p.slice('/api/media/update/'.length), body || {});

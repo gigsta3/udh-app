@@ -1,0 +1,42 @@
+/* PDF viewer page */
+.pv-body [hidden] { display: none !important; }
+.pv-body { margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+.pv-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 8px 14px; background: var(--bg-card); border-bottom: 1px solid var(--border); position: relative; z-index: 20; }
+.pv-part { position: relative; min-width: 0; display: flex; align-items: center; gap: 10px; max-width: 100%; }
+.pv-part-btn { font: inherit; font-weight: 700; color: var(--text-heading); background: var(--bg-page); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; cursor: pointer; text-align: left; max-width: 520px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.theme-dark .pv-part-btn { color: #e2e8f0; }
+.pv-part-btn code { font-family: var(--font-mono); font-weight: 600; }
+.pv-file { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
+.pv-picker { position: absolute; top: calc(100% + 6px); left: 0; width: min(440px, 92vw); background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.35); padding: 10px; }
+.pv-picker input { width: 100%; box-sizing: border-box; }
+.pv-picker input, .pv-input { font: inherit; font-size: 13px; padding: 6px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-page); color: var(--text-main); }
+.pv-pick-list { max-height: 50vh; overflow: auto; margin-top: 8px; }
+.pv-pick { display: block; width: 100%; text-align: left; font: inherit; font-size: 13px; color: var(--text-main); background: none; border: 0; border-bottom: 1px solid var(--border); padding: 7px 6px; cursor: pointer; }
+.pv-pick:hover, .pv-pick:focus { background: var(--bg-page); }
+.pv-pick small { color: var(--text-muted); }
+.pv-empty { padding: 10px 6px; font-size: 13px; color: var(--text-muted); }
+.pv-tools { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.pv-group { display: flex; align-items: center; gap: 5px; }
+.pv-count { font-size: 12.5px; color: var(--text-muted); white-space: nowrap; min-width: 34px; text-align: center; }
+.pv-input { width: 160px; }
+.pv-page { width: 58px; }
+.pv-tools .btn[aria-pressed="true"] { background: #f59e0b; color: #1e293b; border-color: #f59e0b; }
+.pv-tools .btn:disabled { opacity: .45; cursor: default; }
+.pv-status { padding: 6px 14px; font-size: 13px; color: var(--text-main); background: var(--bg-page); border-bottom: 1px solid var(--border); }
+.pv-status[data-kind="ok"] { background: var(--success-bg); color: #1b5e20; }
+.pv-status[data-kind="near"], .pv-status[data-kind="mark"] { background: #fff4e5; color: #7a3e00; }
+.pv-status[data-kind="bad"] { background: var(--danger-bg); color: #8e1b1b; }
+body.theme-dark .pv-status[data-kind="ok"] { background: #12351f; color: #a7f3d0; }
+body.theme-dark .pv-status[data-kind="near"], body.theme-dark .pv-status[data-kind="mark"] { background: #3d2a0c; color: #fde68a; }
+body.theme-dark .pv-status[data-kind="bad"] { background: #431a1a; color: #fecaca; }
+.pv-scroll { flex: 1; min-height: 0; overflow: auto; background: #52565b; padding: 14px; position: relative; }
+.pv-sheet { position: relative; margin: 0 auto 14px; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.45); }
+.pv-sheet canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pv-hl { position: absolute; pointer-events: none; mix-blend-mode: multiply; box-sizing: border-box; border-radius: 2px; }
+.pv-row { background: rgba(255, 238, 88, .38); }
+.pv-cell { background: rgba(255, 193, 7, .55); }
+.pv-frame { position: absolute; pointer-events: none; box-sizing: border-box; border: 2px solid transparent; border-radius: 3px; }
+.pv-frame.current { border-color: #e65100; box-shadow: 0 0 0 3px rgba(255, 152, 0, .35); }
+.pv-frame.near.current { border-style: dashed; }
+.pv-marking .pv-sheet { cursor: crosshair; touch-action: none; user-select: none; }
+.pv-draw { position: absolute; border: 2px dashed #e65100; background: rgba(255, 193, 7, .3); pointer-events: none; box-sizing: border-box; }

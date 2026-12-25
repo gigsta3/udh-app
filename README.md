@@ -32,7 +32,7 @@ Nothing is uploaded anywhere. Your data stays in your folder.
 
 ## Notes
 - Single user (this PC). The old LAN/"Share Link" server is gone by design.
-- **Open PDFs at a page (optional):** on the Project Overview page, type a page number when attaching an As-Built PDF (or use *Set page* later); on a part's *Details*, set the datasheet page. Leave it empty for a normal open at page 1.
+- **Open PDFs at a page (optional):** on the Project Overview page, type a page number when attaching an As-Built PDF (or use *Set page* later); on a part's *Details*, set the datasheet page. Leave it empty and the viewer finds the part by itself.
 - `data/` is git-ignored so private data is never pushed to the public repo.
 
 ## Search tips (all search boxes)
@@ -40,6 +40,15 @@ Nothing is uploaded anywhere. Your data stays in your folder.
 - The first 1-2 characters of a drawing number may differ: `XX118A708G01L02` finds `YA118A708G01L02` (the rest must match exactly).
 - `|` requires several terms (all must match): `YS* | DOR-545A`.
 - `"quotes"` = exact match (`"YA328C586-10"` will not match `YA328C586-100`). `*` and `?` are wildcards.
+
+## PDF viewer with part highlighting
+- A part's datasheet link opens the app's own viewer in a new tab, finds the part number and highlights its table row.
+  If the datasheet lists a shorter form (`YA118A708G01` for `YA118A708G01L02`) the viewer says so and shows a dashed frame.
+- **Highlight by hand**: click a table row, or drag a box. It is remembered per part and per PDF (`pdf_marks` in `database.json`),
+  so one PDF can serve many parts. Use this for scanned PDFs, which have no text to search.
+- As-Built PDFs: choose a part at the top, or start from *Details* > *Find this part in the As-Built PDFs*.
+- Highlights are drawn on screen only. The PDF files are never changed. *Browser viewer* opens the same page in Edge's own viewer.
+- Uses PDF.js (Mozilla, Apache-2.0), stored in `static/pdfjs/`. Nothing is loaded from other sites.
 
 ## Other features
 - **Edit Part** (pencil button, or *Details* > *Edit Part*): change the name, part #, SAP#, price, category and specifications, and the unit,

@@ -61,8 +61,8 @@ function renderComponentMetaHtml(c) {
   }
   if (c.datasheet_code && c.datasheet_path) {
     const dsPage = parseInt(c.datasheet_page, 10) > 0 ? parseInt(c.datasheet_page, 10) : 0; // optional
-    const dsHref = `/${escapeHtml(c.datasheet_path)}${dsPage ? '#page=' + dsPage : ''}`;
-    chips.push(`<a class="datasheet-pill-link" href="${dsHref}" target="_blank" rel="noopener" title="Open linked PDF: ${escapeHtml(c.datasheet_code)}${dsPage ? ' (opens at page ' + dsPage + ')' : ''}" onclick="event.stopPropagation()">📄 ${escapeHtml(c.datasheet_code)}${dsPage ? ' · p.' + dsPage : ''}</a>`);
+    const dsHref = escapeHtml(udhDatasheetHref(c.datasheet_path, c.component_id));
+    chips.push(`<a class="datasheet-pill-link" href="${dsHref}" target="_blank" rel="noopener" title="Open ${escapeHtml(c.datasheet_code)} with this part highlighted${dsPage ? ' (opens at page ' + dsPage + ')' : ''}" onclick="event.stopPropagation()">📄 ${escapeHtml(c.datasheet_code)}${dsPage ? ' · p.' + dsPage : ''}</a>`);
   }
   if (chips.length === 0) return '';
   return `<div class="meta-chip-row">${chips.join('')}</div>`;
@@ -927,12 +927,19 @@ async function showComponentDetails(compId) {
           <div>
             <h4 style="font-size:12px;font-weight:700;color:var(--text-muted);text-transform:uppercase;">📄 Linked Datasheet</h4>
             <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:6px;">
-              <a class="datasheet-pill-link" href="/${escapeHtml(comp.datasheet_path)}${parseInt(comp.datasheet_page, 10) > 0 ? '#page=' + parseInt(comp.datasheet_page, 10) : ''}" target="_blank" rel="noopener">📄 ${escapeHtml(comp.datasheet_code)}${parseInt(comp.datasheet_page, 10) > 0 ? ' · p.' + parseInt(comp.datasheet_page, 10) : ''}</a>
+              <a class="datasheet-pill-link" href="${escapeHtml(udhDatasheetHref(comp.datasheet_path, comp.id))}" target="_blank" rel="noopener">📄 ${escapeHtml(comp.datasheet_code)}${parseInt(comp.datasheet_page, 10) > 0 ? ' · p.' + parseInt(comp.datasheet_page, 10) : ''}</a>
               <label style="font-size:12px;color:var(--text-muted);">Open at page (optional):</label>
               <input type="number" id="datasheetPageInput" min="1" step="1" value="${parseInt(comp.datasheet_page, 10) > 0 ? parseInt(comp.datasheet_page, 10) : ''}" placeholder="e.g. 12" style="width:90px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg-page);color:var(--text-main);">
               <button class="btn btn-secondary btn-sm" onclick="saveDatasheetPage(${comp.id})">Save page</button>
             </div>
-            <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Leave empty to open the datasheet normally at page 1.</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Leave empty and the viewer finds the part by itself.</div>
+          </div>
+        ` : ''}
+
+        ${(comp.project_pdfs || []).length ? `
+          <div>
+            <h4 style="font-size:12px;font-weight:700;color:var(--text-muted);text-transform:uppercase;">🔎 Find this part in the As-Built PDFs</h4>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;">${udhProjectPdfLinks(comp)}</div>
           </div>
         ` : ''}
 
