@@ -197,8 +197,7 @@ function setupEventListeners() {
     if (appState.activeTab === 'tab-project-dossier' && appState.currentSaj) {
       filterDossierTable(val);
     } else {
-      switchTab('tab-global-catalog');
-      loadGlobalCatalog(val);
+      switchTab('tab-global-catalog');                 // loads the catalog with the text in the search box
     }
   });
 
@@ -358,7 +357,7 @@ function setupCrossTabSync() {
           if (appState.currentSaj && appState.currentSaj.toString().toUpperCase() === (event.data.saj || '').toString().toUpperCase()) {
             selectProject(appState.currentSaj);
           } else if (event.data.saj) {
-            loadProjects(event.data.saj);
+            loadProjects(null, true);                  // another project changed: refresh the list, stay where the user is
           }
         }
       };
@@ -380,13 +379,14 @@ function setupCrossTabSync() {
   });
 }
 
-async function loadProjects(selectSaj = null) {
+async function loadProjects(selectSaj = null, listOnly = false) {
   try {
     const res = await fetch('/api/projects');
     const data = await res.json();
     appState.projects = data.projects || [];
 
     renderProjectsList();
+    if (listOnly) return;
 
     // Check URL param if no explicit saj passed
     const urlParams = new URLSearchParams(window.location.search);
@@ -429,9 +429,11 @@ function renderProjectsList() {
   });
 }
 
+let projectRequest = 0;
 async function selectProject(saj) {
+  const refresh = appState.currentSaj === saj && !!appState.currentProjectDossier;   // same project again: keep the filters
+  const request = ++projectRequest;
   appState.currentSaj = saj;
-  appState.currentUnit = 'All';
 
   // keep the address bar in step with the selected project (no extra history entries)
   try {
@@ -447,11 +449,13 @@ async function selectProject(saj) {
   try {
     const res = await fetch(`/api/projects/${encodeURIComponent(saj)}`);
     const dossier = await res.json();
+    if (request !== projectRequest) return;            // another project was chosen meanwhile
+    if (!res.ok) throw new Error(dossier.message || 'HTTP ' + res.status);
     appState.currentProjectDossier = dossier;
 
     renderProjectBanner(dossier);
-    setupUnitFilter(dossier);
-    renderDossierTable(dossier.components || []);
+    setupUnitFilter(dossier, refresh);
+    filterDossierTable(appState.dossierQuery);         // what is typed in the box stays applied
   } catch (err) {
     console.error('Failed to load dossier', err);
   }
@@ -525,7 +529,8 @@ function renderBannerSpecSummary(dossier) {
 }
 
 // Unit Filter: "All Units" button + Dropdown of units. Clicking "All Units" makes the dropdown blank!
-function setupUnitFilter(dossier) {
+function setupUnitFilter(dossier, keep = false) {
+  const before = { unit: appState.currentUnit, section: appState.currentSection };
   const allBtn = document.getElementById('btnAllUnits');
   const dropdown = document.getElementById('unitSelectDropdown');
   const secDropdown = document.getElementById('sectionSelectDropdown');
@@ -554,8 +559,14 @@ function setupUnitFilter(dossier) {
     appState.currentSection = 'All';
     secDropdown.onchange = () => {
       appState.currentSection = secDropdown.value || 'All';
-      filterDossierTable(document.getElementById('dossierSearchInput').value.trim());
+      filterDossierTable(appState.dossierQuery);
     };
+  }
+  if (keep) {
+    if (before.unit !== 'All' && unitsSet.has(before.unit)) {
+      appState.currentUnit = before.unit; dropdown.value = before.unit; allBtn.classList.remove('active');
+    }
+    if (secDropdown && before.section) { appState.currentSection = before.section; secDropdown.value = before.section; }
   }
   // Dropdown change: filter by chosen unit, unselect "All Units"
   dropdown.onchange = () => {
@@ -567,7 +578,7 @@ function setupUnitFilter(dossier) {
       appState.currentUnit = 'All';
       allBtn.classList.add('active');
     }
-    filterDossierTable(document.getElementById('dossierSearchInput').value.trim());
+    filterDossierTable(appState.dossierQuery);
   };
 
   // Clicking "All Units" button: makes this filter blank and resets table to all units!
@@ -575,7 +586,7 @@ function setupUnitFilter(dossier) {
     appState.currentUnit = 'All';
     dropdown.value = ''; // makes dropdown blank!
     allBtn.classList.add('active');
-    filterDossierTable(document.getElementById('dossierSearchInput').value.trim());
+    filterDossierTable(appState.dossierQuery);
   };
 }
 
@@ -608,7 +619,7 @@ function renderDossierTable(parts) {
     const tr = document.createElement('tr');
 
     // SAP badge (no icon, click-to-copyable)
-    const dq = (document.getElementById('dossierSearchInput') || {}).value || '';
+    const dq = appState.dossierQuery || '';
     const sapHtml = p.sap_number
       ? makeCopyBadge('badge-sap', p.sap_number, 'SAP# copied!', 'Click to copy SAP#', null, dq)
       : `<span class="badge badge-missing" title="Click to assign SAP#" onclick="promptAssignSap(${p.component_id})">Missing SAP</span>`;
@@ -713,7 +724,9 @@ function populateCatalogItemOptions(components) {
   select.value = sorted.includes(prevVal) ? prevVal : 'All';
 }
 
-async function loadGlobalCatalog(searchQuery = '') {
+let catalogRequest = 0;
+async function loadGlobalCatalog(searchQuery = document.getElementById('globalSearchInput').value.trim()) {
+  const request = ++catalogRequest;
   appState.catalogQuery = searchQuery || '';
   const catSelect = document.getElementById('catalogCategorySelect');
   const cat = catSelect ? catSelect.value : 'All';
@@ -726,7 +739,11 @@ async function loadGlobalCatalog(searchQuery = '') {
   try {
     const res = await fetch(url);
     const data = await res.json();
+    if (request !== catalogRequest) return;            // a newer search is already on its way
     appState.allComponents = data.components || [];
+    if (catSelect && catSelect.options.length < 2 && searchQuery) {
+      populateCatalogItemOptions((await (await fetch('/api/components')).json()).components);
+    }
     if ((!cat || cat === 'All') && !searchQuery && !missingSapOnly) {
       populateCatalogItemOptions(appState.allComponents);
     }
@@ -1151,28 +1168,28 @@ async function deleteProjectComponent(pcId) {
     if (result.status === 'ok') {
       if (appState.currentSaj) selectProject(appState.currentSaj);
       loadServerStatus();
-    }
+    } else alert('Not removed: ' + (result.message || 'unknown error'));
   } catch (err) {
     alert('Failed to remove component: ' + err);
   }
 }
 
-function promptAssignSap(compId) {
+async function promptAssignSap(compId) {
   const sap = prompt('Enter 7-digit SAP Material # for this component:');
-  if (sap && sap.trim()) {
-    fetch('/api/project-components', {
+  if (!sap || !sap.trim()) return;
+  try {
+    const res = await fetch('/api/project-components', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        saj: appState.currentSaj || 'GENERAL',
-        component_id: compId,
-        sap_number: sap.trim()
-      })
-    }).then(() => {
-      if (appState.currentSaj) selectProject(appState.currentSaj);
-      loadServerStatus();
+      body: JSON.stringify({ saj: appState.currentSaj || 'GENERAL', component_id: compId, sap_number: sap.trim() })
     });
-  }
+    const data = await res.json();
+    if (data.status !== 'ok') throw new Error(data.message || 'not saved');
+    showToast('✅ SAP# saved');
+    if (appState.currentSaj) selectProject(appState.currentSaj);
+    if (appState.activeTab === 'tab-global-catalog') loadGlobalCatalog();
+    loadServerStatus();
+  } catch (err) { alert('The SAP# was not saved: ' + err.message); }
 }
 
 // --- Image Paste (Ctrl+V) Handler ---

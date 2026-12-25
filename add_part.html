@@ -1537,7 +1537,7 @@
         dupState.same = d.same || []; dupState.similar = d.similar || [];
         if (dupState.same.length) {
           box.className = 'dup-notice dup-same';
-          box.innerHTML = `<strong>⚠ Already in your database.</strong> Saving will <u>reuse</u> ${dupState.same.length > 1 ? 'the existing part' : 'this existing part'} and add it to this SAJ. It will not create a second copy, and the name/specs you type here will not change it.`
+          box.innerHTML = `<strong>⚠ Already in your database.</strong> Saving will <u>reuse</u> ${dupState.same.length > 1 ? 'the existing part' : 'this existing part'} and add it to this SAJ. It will not create a second copy, and the name/specs you type here will not change it. A SAP# or price is only filled in if the part has none yet.`
             + dupState.same.map(dupItemHtml).join('');
         } else if (dupState.similar.length) {
           box.className = 'dup-notice dup-similar';
@@ -1549,7 +1549,20 @@
     function scheduleDupCheck() { clearTimeout(dupTimer); dupTimer = setTimeout(runDupCheck, 250); }
     ['oemPartNoInput', 'sapNumberInput'].forEach(id => document.getElementById(id).addEventListener('input', scheduleDupCheck));
 
+    // One save at a time: a double click must not log the part twice
+    let savingPart = false;
     async function submitPart(addAnotherAfter = false) {
+      if (savingPart) return;
+      savingPart = true;
+      const buttons = ['headerSaveBtn', 'bottomSaveBtn', 'saveAndAddAnotherBtn'].map(id => document.getElementById(id));
+      buttons.forEach(b => { b.disabled = true; });
+      try { await savePart(addAnotherAfter); } finally {
+        savingPart = false;
+        buttons.forEach(b => { b.disabled = false; });
+      }
+    }
+
+    async function savePart(addAnotherAfter) {
       const saj = (pageState.currentSaj || document.getElementById('sajDisplayInput').value).trim();
       const materialName = document.getElementById('materialNameInput').value.trim();
 
@@ -1664,6 +1677,7 @@
         saveBtn.disabled = false;
         saveBtn.textContent = origText;
         document.getElementById('bottomStatusLabel').textContent = failedPhotos.length ? `Part saved, but ${failedPhotos.length} photo(s) were not` : `Saved successfully!`;
+        if ((result.notices || []).length) alert('The part was saved. Please note:\n\n' + result.notices.map(n => '• ' + n).join('\n'));
         if (failedPhotos.length) {
           alert(`The part was saved, but ${failedPhotos.length} of ${photosTotal} photo(s) could NOT be saved:\n\n${failedPhotos.join('\n')}\n\nPlease attach them again from the dossier (Ctrl+V on the main page).`);
         }

@@ -434,6 +434,29 @@
     return ok({ projects: list });
   }
 
+  // ---------- Unit names ("01", "1" and "Unit 1" are one unit; "1" and "10" are not; "1~4" and "1, 3" mean several) ----------
+  const unitKey = (x) => trim(x).toLowerCase().replace(/^(unit|car)\s*/, '').replace(/^0+(?=\d)/, '');
+  function unitToken(label) {
+    const key = unitKey(label); const nums = key.match(/\d+/g) || [];
+    return { label: trim(label), key, pure: /^\d+$/.test(key), num: nums.length === 1 ? Number(nums[0]) : null };
+  }
+  // Same name, or a plain number against a name holding just that number ("1" and "Elevator 1")
+  const sameUnit = (a, b) => a.key === b.key || (a.num !== null && a.num === b.num && (a.pure || b.pure));
+  /** The units one part row belongs to. "All" belongs to no unit in particular. */
+  function unitTokens(label) {
+    const raw = trim(label); const low = raw.toLowerCase();
+    if (!raw || low === 'all' || low === 'all units') return [];
+    const out = [];
+    raw.split(/[,/&]/).forEach((piece) => {
+      const p = piece.trim(); if (!p) return;
+      const m = p.match(/^(?:units?|cars?)?\s*(\d+)\s*[~-]\s*(\d+)$/i);
+      if (m && Number(m[2]) >= Number(m[1]) && Number(m[2]) - Number(m[1]) < 100) {
+        for (let n = Number(m[1]); n <= Number(m[2]); n++) out.push(unitToken(String(n)));
+      } else p.split('~').forEach((x) => { if (x.trim()) out.push(unitToken(x)); });
+    });
+    return out.filter((t, i) => out.findIndex((x) => x.key === t.key) === i);
+  }
+
   async function routeDossier(targetSajRaw) {
     const targetSaj = trim(decodeURIComponent(targetSajRaw));
     const db = await readDb();
@@ -460,7 +483,7 @@
       const firstSub = subsList[0] || null;
 
       const mediaList = db.media
-        .filter((m) => ci(m.entity_type, 'component') && (idEq(m.entity_id, pc.component_id) || idEq(m.entity_id, pc.id)))
+        .filter((m) => ci(m.entity_type, 'component') && idEq(m.entity_id, pc.component_id))
         .map((m) => ({ file_name: m.file_name, file_path: m.file_path, category: m.category, caption: m.caption }));
 
       compList.push({
@@ -508,54 +531,31 @@
       });
     }
 
-    // Unit specifications
-    const countParts = (labelClean, num) => {
-      let n = 0;
-      for (const c of compList) {
-        if (!c.unit_label) continue;
-        const cl = str(c.unit_label).trim().toLowerCase();
-        if (cl === labelClean || (num && (cl === num || cl.includes(num)))) n++;
-      }
-      return n;
-    };
-    const unitSpecs = [];
+    // Unit specifications: the saved cards first, then units that only appear in the parts list
+    const countParts = (label) => compList.filter((c) => unitTokens(c.unit_label).some((t) => sameUnit(t, unitToken(label)))).length;
     const units = Array.isArray(proj.units) ? proj.units : (proj.units ? [proj.units] : []);
-    for (const u of units) {
-      const lbl = str(u.unit_label).trim().toLowerCase();
-      const numM = lbl.match(/(\d+)/);
-      unitSpecs.push({
-        unit_label: u.unit_label, equipment_no: safeStr(u, 'equipment_no'), factory: safeStr(u, 'factory'),
-        spec_source: safeStr(u, 'spec_source'), elevator_type: safeStr(u, 'elevator_type'), capacity: safeStr(u, 'capacity'),
-        speed: safeStr(u, 'speed'), drive_model: safeStr(u, 'drive_model'), controller_model: safeStr(u, 'controller_model'),
-        floors: safeStr(u, 'floors'), door_type: safeStr(u, 'door_type'), notes: safeStr(u, 'notes'),
-        parts_count: countParts(lbl, numM ? numM[1] : '')
-      });
+    const unitSpecs = units.map((u) => ({
+      unit_label: u.unit_label, equipment_no: safeStr(u, 'equipment_no'), factory: safeStr(u, 'factory'),
+      spec_source: safeStr(u, 'spec_source'), elevator_type: safeStr(u, 'elevator_type'), capacity: safeStr(u, 'capacity'),
+      speed: safeStr(u, 'speed'), drive_model: safeStr(u, 'drive_model'), controller_model: safeStr(u, 'controller_model'),
+      floors: safeStr(u, 'floors'), door_type: safeStr(u, 'door_type'), notes: safeStr(u, 'notes'),
+      parts_count: countParts(u.unit_label), auto: false
+    }));
+    const found = [];
+    for (const c of compList) {
+      for (const t of unitTokens(c.unit_label)) {
+        if (!units.some((u) => sameUnit(t, unitToken(u.unit_label))) && !found.some((x) => sameUnit(t, x))) found.push(t);
+      }
     }
-    if (unitSpecs.length === 0) {
-      const found = new Map(); // lower -> label
-      for (const c of compList) {
-        const raw = c.unit_label ? str(c.unit_label).trim() : '';
-        const low = raw.toLowerCase();
-        if (!raw || low === 'all' || low === 'all units') continue;
-        for (const piece of raw.split(/[,/&~]/)) {
-          const cp = piece.trim();
-          if (!cp) continue;
-          const label = /^\d+$/.test(cp) ? 'Unit ' + cp : (cp.toLowerCase().startsWith('unit') ? cp : 'Unit ' + cp);
-          if (!found.has(label.toLowerCase())) found.set(label.toLowerCase(), label);
-        }
-      }
-      if (found.size === 0) found.set('unit 1', 'Unit 1');
-      const labels = [...found.values()];
-      const num = (l) => { const m = l.match(/(\d+)/); return m ? parseInt(m[1], 10) : 999; };
-      labels.sort((a, b) => num(a) - num(b));
-      for (const lbl of labels) {
-        const m = lbl.match(/(\d+)/);
-        unitSpecs.push({
-          unit_label: lbl, equipment_no: '', factory: '', spec_source: 'Auto-discovered (Pending Specs)', elevator_type: '',
-          capacity: '', speed: '', drive_model: '', controller_model: '', floors: '', door_type: '',
-          notes: 'Auto-detected from project components', parts_count: countParts(lbl.toLowerCase(), m ? m[1] : '')
-        });
-      }
+    if (!units.length && !found.length) found.push(unitToken('1'));
+    found.sort((a, b) => (a.num === null) - (b.num === null) || a.num - b.num);
+    for (const t of found) {
+      const label = t.label.toLowerCase().startsWith('unit') ? t.label : 'Unit ' + t.label;
+      unitSpecs.push({
+        unit_label: label, equipment_no: '', factory: '', spec_source: 'Auto-discovered (Pending Specs)', elevator_type: '',
+        capacity: '', speed: '', drive_model: '', controller_model: '', floors: '', door_type: '',
+        notes: 'Auto-detected from project components', parts_count: countParts(label), auto: true
+      });
     }
 
     return ok({
@@ -631,6 +631,14 @@
     return ok({ count: results.length, components: results });
   }
 
+  /** Every project row that uses a part, with the project name. */
+  function usagesOf(db, compId) {
+    return db.project_components.filter((pc) => idEq(pc.component_id, compId)).map((pc) => {
+      const pr = db.projects.find((x) => ci(trim(x.saj), trim(pc.saj)));
+      return { project_component_id: pc.id, saj: pc.saj, unit_label: pc.unit_label, quantity: pc.quantity, project_name: pr ? (pr.project_name || '') : '' };
+    });
+  }
+
   async function routeComponentDetail(idStr) {
     const id = parseInt(trim(idStr), 10);
     if (Number.isNaN(id)) return notFound('Invalid component id');
@@ -650,7 +658,7 @@
     return ok({
       id: c.id, category: c.category, material_name: c.material_name, oem_part_number: c.oem_part_number,
       sap_number: c.sap_number, base_price: c.base_price, currency: c.currency, specifications: c.specifications,
-      ...compFields(c), media, substitutes: subs
+      ...compFields(c), media, substitutes: subs, usages: usagesOf(db, id)
     });
   }
 
@@ -682,9 +690,16 @@
       }
 
       let compId;
+      const notices = [];                              // anything typed that was not used is reported, never dropped silently
+      const hasPrice = (v) => v !== null && v !== undefined && v !== '' && Number(v) > 0;
       if (existing) {
         compId = existing.id;
         if (sapNo && !existing.sap_number) existing.sap_number = sapNo;
+        else if (sapNo && !sameSap(existing.sap_number, sapNo)) notices.push('This part already has SAP# ' + existing.sap_number + '. The SAP# you typed (' + sapNo + ') was not used.');
+        if (hasPrice(p.base_price)) {
+          if (!hasPrice(existing.base_price)) existing.base_price = p.base_price;
+          else if (Number(existing.base_price) !== Number(p.base_price)) notices.push('This part already has a price of ' + existing.base_price + '. The price you typed (' + p.base_price + ') was not used.');
+        }
       } else {
         compId = maxId(db.components) + 1;
         db.components.push({
@@ -703,8 +718,17 @@
       });
 
       const addSub = (sMat, sPart, sSap, price, notes, relType, source, defaultSpec) => {
-        const subId = maxId(db.components) + 1;
-        db.components.push({
+        const label = sPart || sSap || sMat;
+        const old = db.components.find((c) => sameSap(c.sap_number, sSap) || global.UDHSearch.sameCode(c.oem_part_number, sPart)
+          || (!sPart && !sSap && ci(c.material_name, sMat) && !trim(c.oem_part_number) && !trim(c.sap_number)));
+        if (old) {                                     // already in the catalog: link it, don't add a second copy
+          if (idEq(old.id, compId)) { notices.push('Substitute ' + label + ' is the same part, so it was not linked.'); return; }
+          if (db.substitutes.some((e) => idEq(e.original_component_id, compId) && idEq(e.substitute_component_id, old.id))) { notices.push('Substitute ' + label + ' was already linked.'); return; }
+          if (reachable(db, old.id, compId)) { notices.push('Substitute ' + label + ' was not linked: its own alternatives already lead back to this part.'); return; }
+          if (hasPrice(price) && !hasPrice(old.base_price)) old.base_price = price;
+        }
+        const subId = old ? old.id : maxId(db.components) + 1;
+        if (!old) db.components.push({
           id: subId, category, material_name: sMat || (matName + ' (SUB)'), oem_part_number: sPart, sap_number: sSap,
           base_price: price === undefined ? null : price, currency: 'SAR', specifications: notes ? str(notes) : defaultSpec
         });
@@ -732,7 +756,7 @@
       }
 
       await writeDb(db);
-      return ok({ status: 'ok', message: 'Saved successfully', component_id: compId, project_component_id: pcId });
+      return ok({ status: 'ok', message: 'Saved successfully', component_id: compId, project_component_id: pcId, notices });
     });
   }
 
@@ -781,18 +805,17 @@
         const u = proj.units.find((x) => trim(x.unit_label).toLowerCase() === lbl.toLowerCase());
         const t = (k) => trim(p[k]);
         if (u) {
-          ['elevator_type', 'capacity', 'speed', 'drive_model', 'controller_model', 'floors', 'door_type'].forEach((k) => { if (truthy(p[k])) u[k] = t(k); });
+          ['elevator_type', 'capacity', 'speed', 'drive_model', 'controller_model', 'floors', 'door_type'].forEach((k) => { if (p[k] !== null && p[k] !== undefined) u[k] = t(k); });   // an emptied field is saved as empty
           if (p.notes !== null && p.notes !== undefined) u.notes = t('notes');
         } else {
           // "1", "01" and "Unit 1" are the same unit: don't create a second card for it
-          const unitKey = (x) => trim(x).toLowerCase().replace(/^(unit|car)\s*/, '').replace(/^0+(?=\d)/, '');
           const clash = proj.units.find((x) => unitKey(x.unit_label) === unitKey(lbl));
           if (clash) return badRequest('Unit "' + clash.unit_label + '" already exists and means the same unit as "' + lbl + '". Use Edit Specifications on that card instead.');
           proj.units.push({
             unit_label: lbl,
-            elevator_type: truthy(p.elevator_type) ? t('elevator_type') : 'Passenger Elevator (Traction)',
-            capacity: truthy(p.capacity) ? t('capacity') : '1000 kg (13 Pers)',
-            speed: truthy(p.speed) ? t('speed') : '1.75 m/s',
+            elevator_type: truthy(p.elevator_type) ? t('elevator_type') : '',
+            capacity: truthy(p.capacity) ? t('capacity') : '',
+            speed: truthy(p.speed) ? t('speed') : '',
             drive_model: truthy(p.drive_model) ? t('drive_model') : '',
             controller_model: truthy(p.controller_model) ? t('controller_model') : '',
             floors: truthy(p.floors) ? t('floors') : '',
@@ -1041,10 +1064,7 @@
     };
 
     const rootKey = str(root.id).trim();
-    const used_in = db.project_components.filter((pc) => idEq(pc.component_id, root.id)).map((pc) => {
-      const pr = db.projects.find((x) => ci(x.saj, pc.saj));
-      return { saj: pc.saj, unit_label: pc.unit_label, quantity: pc.quantity, project_name: pr ? (pr.project_name || pr.name || '') : '' };
-    });
+    const used_in = usagesOf(db, root.id);
     return ok({
       part: partBrief(root), successors: walk(root.id, true, [rootKey]), predecessors: walk(root.id, false, [rootKey]), used_in
     });

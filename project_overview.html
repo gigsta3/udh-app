@@ -319,6 +319,7 @@
       border: 1px solid rgba(37,99,235,0.15);
     }
 
+    .unit-auto-tag { font-size: 11px; color: var(--text-muted); }
     .unit-delete-btn { color: #dc2626; }
     .unit-delete-btn:hover { background: rgba(220,38,38,.1); }
     .unit-spec-list {
@@ -1193,6 +1194,7 @@
           <div class="ov-form-row">
             <label class="ov-form-label">Elevator Type</label>
             <select id="unitInputType" class="ov-form-select">
+              <option value="">Not set</option>
               <option value="Passenger Elevator (Traction)">Passenger Elevator (Traction)</option>
               <option value="Machine Room-Less (MRL) Traction">Machine Room-Less (MRL) Traction</option>
               <option value="Freight / Cargo Elevator">Freight / Cargo Elevator</option>
@@ -1634,7 +1636,7 @@
 
           <div class="unit-spec-list">
             <span class="spec-k">Elevator Type:</span>
-            <span class="spec-v">${escapeHtml(u.elevator_type || 'Pending Parts List')}</span>
+            <span class="spec-v">${escapeHtml(u.elevator_type || '-')}</span>
 
             <span class="spec-k">Capacity:</span>
             <span class="spec-v">${escapeHtml(u.capacity || '-')}</span>
@@ -1659,14 +1661,14 @@
 
           <div class="unit-box-footer">
             <button class="unit-edit-btn" onclick="openUnitModal('${escapeJsString(u.unit_label)}')">
-              ✏️ Edit Specifications
+              ✏️ ${u.auto ? 'Add Specifications' : 'Edit Specifications'}
             </button>
             <button class="unit-edit-btn" onclick="openAddPartPageForUnit('${escapeJsString(u.unit_label)}')">
               ➕ Add Part to this Unit
             </button>
-            <button class="unit-edit-btn unit-delete-btn" onclick="deleteUnitSpecification('${escapeJsString(u.unit_label)}')" title="Remove this unit card (parts are not deleted)">
+            ${u.auto ? '<span class="unit-auto-tag" title="This unit is listed because parts are logged under it. There is no saved card to delete yet.">From parts list</span>' : `<button class="unit-edit-btn unit-delete-btn" onclick="deleteUnitSpecification('${escapeJsString(u.unit_label)}')" title="Remove this unit card (parts are not deleted)">
               🗑 Delete
-            </button>
+            </button>`}
           </div>
         `;
         container.appendChild(box);
@@ -2092,7 +2094,7 @@
             showToast('✅ SAP# assigned successfully');
             broadcastChange('part_added', state.currentSaj);
             loadProjectDossier(state.currentSaj);
-          }
+          } else throw new Error(data.message || 'not saved');
         } catch (err) {
           alert('Failed to assign SAP#: ' + err.message);
         }
@@ -2100,6 +2102,16 @@
     }
 
     // --- Unit Specification Modal ---
+    // The stored type can be any text (e.g. from a parts list): add it to the list so it is shown and kept
+    function setUnitType(value) {
+      const sel = document.getElementById('unitInputType');
+      sel.querySelectorAll('option[data-custom]').forEach(o => o.remove());
+      if (value && ![...sel.options].some(o => o.value === value)) {
+        const o = new Option(value, value); o.dataset.custom = '1'; sel.add(o, 1);
+      }
+      sel.value = value;
+    }
+
     function openUnitModal(targetUnitLabel = null) {
       const modal = document.getElementById('unitModalBackdrop');
       const title = document.getElementById('unitModalTitle');
@@ -2111,7 +2123,7 @@
           document.getElementById('unitInputLabel').value = u.unit_label;
           document.getElementById('unitInputLabel').readOnly = true;      // renaming here would create a second unit card
           document.getElementById('unitInputLabel').title = 'The unit name is fixed while editing. To use another name, delete this card and add a new one.';
-          document.getElementById('unitInputType').value = u.elevator_type || 'Passenger Elevator (Traction)';
+          setUnitType(u.elevator_type || '');
           document.getElementById('unitInputCapacity').value = u.capacity || '';
           document.getElementById('unitInputSpeed').value = u.speed || '';
           document.getElementById('unitInputDrive').value = u.drive_model || '';
@@ -2125,19 +2137,17 @@
       }
 
       // Default new unit
-      const nextUnitNum = (state.dossier && state.dossier.units) ? state.dossier.units.length + 1 : 1;
+      const usedNums = ((state.dossier && state.dossier.units) || []).map(u => parseInt((u.unit_label.match(/\d+/) || [])[0], 10));
+      let nextUnitNum = 1;
+      while (usedNums.includes(nextUnitNum)) nextUnitNum++;
       title.textContent = `➕ Add Unit Specification (SAJ ${state.currentSaj})`;
       document.getElementById('unitInputLabel').value = `Unit ${nextUnitNum}`;
       document.getElementById('unitInputLabel').readOnly = false;
       document.getElementById('unitInputLabel').title = '';
-      document.getElementById('unitInputType').value = 'Passenger Elevator (Traction)';
-      document.getElementById('unitInputCapacity').value = '1000 kg (13 Persons)';
-      document.getElementById('unitInputSpeed').value = '1.75 m/s';
-      document.getElementById('unitInputDrive').value = 'Yaskawa L1000A / NICE3000+';
-      document.getElementById('unitInputController').value = 'STEP F5021 / Microprocessor';
-      document.getElementById('unitInputFloors').value = '10 Stops';
-      document.getElementById('unitInputDoor').value = 'Center Opening (2-Panel)';
-      document.getElementById('unitInputNotes').value = '';
+      // Start empty: example values belong in the grey hints, not in the data
+      setUnitType('');
+      ['unitInputCapacity', 'unitInputSpeed', 'unitInputDrive', 'unitInputController', 'unitInputFloors', 'unitInputDoor', 'unitInputNotes']
+        .forEach(id => { document.getElementById(id).value = ''; });
       modal.classList.add('show');
     }
 
@@ -2146,7 +2156,10 @@
     }
 
     async function deleteUnitSpecification(label) {
-      if (!confirm('Delete the specification card for unit "' + label + '"?\n\nOnly the card is removed. Parts already logged for this project are NOT deleted.')) return;
+      const unit = ((state.dossier && state.dossier.units) || []).find(u => u.unit_label === label);
+      const n = unit ? unit.parts_count : 0;
+      if (!confirm('Delete the specification card for unit "' + label + '"?\n\nOnly the specifications are removed. Parts already logged for this project are NOT deleted.'
+        + (n ? '\n\n' + n + ' part(s) are logged under this unit, so it stays listed as an empty card.' : ''))) return;
       try {
         const res = await fetch('/api/projects/units/delete', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
