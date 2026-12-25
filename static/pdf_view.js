@@ -16,6 +16,8 @@
   const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const norm = (s) => window.UDHSearch.norm(s);
   const LIB = new URL('static/pdfjs/', document.baseURI).href;
+  const REAL = 96 / 72;                                  // 100% = printed size, the same measure Edge and Acrobat use
+  const START_ZOOM = 1.3 * REAL;                         // default zoom: 130%
   const V = {
     ctx: null, pdf: null, lib: null, canCopy: false, sheets: [], zoom: null, run: 0, matches: [], at: -1, level: null, hasText: false,
     current: 1, marking: false, ask: ''                  // ask: text typed in the find box
@@ -147,12 +149,13 @@
   // -------------------------------------------------------------------- showing pages
   const fitWidth = () => { const s = $('pvScroll'); return Math.max(0.2, (s.clientWidth - 28) / Math.max(...V.sheets.map((x) => x.w))); };
   function layout() {
+    $('pvZoom').textContent = Math.round(V.zoom / REAL * 100) + '%';
     $('pvScroll').style.setProperty('--total-scale-factor', V.zoom);          // the text layers follow the zoom by themselves
     V.sheets.forEach((s) => { s.div.style.width = Math.round(s.w * V.zoom) + 'px'; s.div.style.height = Math.round(s.h * V.zoom) + 'px'; });
   }
   async function draw(sheet) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2); let k = V.zoom * dpr;
-    k = Math.min(k, Math.sqrt(16e6 / (sheet.w * sheet.h)));                   // very large pages: limit the picture size
+    k = Math.min(k, Math.sqrt(30e6 / (sheet.w * sheet.h)));                   // very large pages: limit the picture size
     if (sheet.drawn === k || !sheet.near) return;
     sheet.drawn = k; if (sheet.task) sheet.task.cancel();
     try {
@@ -188,7 +191,7 @@
     s.scrollTop = sheet.div.offsetTop + fy * sheet.div.offsetHeight - y; s.scrollLeft = sheet.div.offsetLeft + fx * sheet.div.offsetWidth - x;
     clearTimeout(sharpen); sharpen = setTimeout(() => V.sheets.forEach((q) => { if (q.near) draw(q); }), 120);      // stretch now, redraw sharp when the wheel rests
   }
-  const normalZoom = () => Math.min(fitWidth(), 1.6);
+  const normalZoom = () => Math.min(fitWidth(), START_ZOOM);          // a window too narrow for that: fit the page
   function goPage(n) { const s = V.sheets[n - 1]; if (s) $('pvScroll').scrollTop = s.div.offsetTop - 8; }
   function notePage() {
     const y = $('pvScroll').scrollTop + $('pvScroll').clientHeight / 3; let n = 1;
@@ -393,6 +396,7 @@
   $('pvPage').addEventListener('change', () => { const n = Math.max(1, Math.min(V.sheets.length, parseInt($('pvPage').value, 10) || 1)); $('pvPage').value = n; goPage(n); });
   $('pvIn').addEventListener('click', () => V.zoom && zoomTo(V.zoom * 1.2));
   $('pvOut').addEventListener('click', () => V.zoom && zoomTo(V.zoom / 1.2));
+  $('pvZoom').addEventListener('click', () => V.sheets.length && zoomTo(normalZoom()));
   $('pvFit').addEventListener('click', () => V.sheets.length && zoomTo(fitWidth()));
   $('pvScroll').addEventListener('scroll', () => { if (V.sheets.length) notePage(); }, { passive: true });
   // Ctrl + mouse wheel (or a pinch on the touchpad) zooms the document, never the whole web page
