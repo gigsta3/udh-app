@@ -209,7 +209,7 @@
     V.matches.forEach((m, i) => {
       const div = V.sheets[m.page - 1].div; const near = m.kind !== 'exact' && m.kind !== 'mark' && m.kind !== 'find';
       if (m.row) div.append(box('pv-hl pv-row', m.row));
-      (m.box ? [m.box].concat(m.more || []) : []).forEach((b) => div.append(box('pv-hl pv-cell', b)));
+      else [m.box].concat(m.more || []).forEach((b) => div.append(box('pv-hl pv-cell', b)));      // the number itself is only marked while there is no row
       div.append(box('pv-frame' + (near ? ' near' : '') + (i === V.at ? ' current' : ''), m.row || m.box));
     });
     const n = V.matches.length;
@@ -287,6 +287,7 @@
   function showPartName() {
     const p = V.ctx.part;
     $('pvPartBtn').innerHTML = (p ? partLabel(p) : 'Choose a part to highlight') + ' \u25be';
+    $('pvPartBtn').title = (p ? (p.material_name || '') + ' ' + (p.oem_part_number || '') + ' \u00b7 ' : '') + V.ctx.title + '\nClick to choose another part to highlight in this PDF';
     $('pvWrong').hidden = !p || !!V.ctx.doc_id;
     $('pvCopy').hidden = !(p && p.oem_part_number); if (p) $('pvCopy').dataset.copy = p.oem_part_number || '';
     $('pvMark').textContent = V.ctx.mark ? '\ud83d\udd8d Change my highlight' : '\ud83d\udd8d Highlight by hand';
